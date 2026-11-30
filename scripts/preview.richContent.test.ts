@@ -576,9 +576,11 @@ describe('rich content cache', () => {
  *                               treeView — these use SVG `<text>` already
  *
  *   with `htmlLabels: false` added
- *     every one of the above keeps every label. One root-level key is enough:
- *     the per-diagram `flowchart.htmlLabels` / `class.htmlLabels` / … settings
- *     are deprecated in 11.x and the root one takes precedence over them.
+ *     every one of the above keeps every label: the per-diagram
+ *     `flowchart.htmlLabels` / `class.htmlLabels` / … settings are deprecated in
+ *     11.x and the root one takes precedence over them. The exception is
+ *     `swimlane-beta` (#1124): its node labels follow the root key, its lane
+ *     titles only `flowchart.htmlLabels`, so the app sets both.
  *
  * The `<switch>` note: the user journey renderer (and any renderer configured
  * `textPlacement: 'fo'`) emits `<switch><foreignObject>…</foreignObject><text>…`
@@ -592,8 +594,8 @@ describe('rich content cache', () => {
  * ## What this file executes
  *
  * `scripts/mermaidDiagramCorpus.json` holds the bytes of that measurement: real
- * mermaid 11.16.0 output for two diagram families, rendered once with the old
- * config and once with the new one. The tests run the real `renderRichContent`
+ * mermaid 11.16.0 output for three diagram families, rendered with the old
+ * config, with the root key alone, and with the current one. The tests run the real `renderRichContent`
  * over a real code block, with Mermaid stood in for by a stand-in that answers
  * `render()` out of that corpus *keyed by the config the pipeline actually sent
  * it* — so what is under test is Markpad's configuration decision, and a config
@@ -626,21 +628,26 @@ describe('mermaid diagram labels', () => {
 
 	const OLD_CONFIG = 'htmlLabels:default';
 
-	const NEW_CONFIG = 'htmlLabels:false';
+	/** Root `htmlLabels: false` without `flowchart.htmlLabels`: swimlane lane titles still in foreignObject. */
+	const ROOT_ONLY_CONFIG = 'htmlLabels:false';
+
+	const NEW_CONFIG = 'htmlLabels:false+flowchart';
 
 	/**
 	 * Which captured render a given `mermaid.initialize` config corresponds to.
 	 *
-	 * Deliberately total over the two configs that were measured and an error for
+	 * Deliberately total over the configs that were measured and an error for
 	 * anything else: the corpus is evidence about specific configs, and silently
 	 * reusing one config's bytes for another is how a fixture starts answering a
 	 * question nobody asked it.
 	 */
 	function capturedRenderFor(config: Record<string, unknown>): string {
-		if (config.htmlLabels === false) return NEW_CONFIG;
-		if (config.htmlLabels === undefined) return OLD_CONFIG;
+		const flowchart = (config.flowchart as Record<string, unknown> | undefined)?.htmlLabels;
+		if (config.htmlLabels === false && flowchart === false) return NEW_CONFIG;
+		if (config.htmlLabels === false && flowchart === undefined) return ROOT_ONLY_CONFIG;
+		if (config.htmlLabels === undefined && flowchart === undefined) return OLD_CONFIG;
 		throw new Error(
-			`no captured mermaid 11.16.0 output for htmlLabels=${String(config.htmlLabels)} — render it in a browser and add it to mermaidDiagramCorpus.json`,
+			`no captured mermaid 11.16.0 output for htmlLabels=${String(config.htmlLabels)}, flowchart.htmlLabels=${String(flowchart)} — render it in a browser and add it to mermaidDiagramCorpus.json`,
 		);
 	}
 
@@ -718,7 +725,7 @@ describe('mermaid diagram labels', () => {
 		assert.equal(
 			container.querySelectorAll('foreignObject').length,
 			0,
-			`${name}: ${what} carries its labels in foreignObject, whose HTML children DOMPurify removes regardless of ADD_TAGS — Mermaid must be initialized with htmlLabels: false`,
+			`${name}: ${what} carries its labels in foreignObject, whose HTML children DOMPurify removes regardless of ADD_TAGS — Mermaid must be initialized with htmlLabels: false and flowchart.htmlLabels: false`,
 		);
 		const labels = svgTextLabels(container);
 		for (const label of CORPUS.diagrams[name].labels) {

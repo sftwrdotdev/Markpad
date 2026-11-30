@@ -37,6 +37,7 @@ export interface MermaidConfig {
 	startOnLoad: boolean;
 	theme: string;
 	htmlLabels: boolean;
+	flowchart: { htmlLabels: boolean };
 }
 
 interface MermaidRenderer {
@@ -60,9 +61,12 @@ interface MermaidRenderer {
  * diagrams straight back into empty shapes on the way to the PDF (#717).
  * Handing both callers the same object is what stops the two from drifting
  * again. See scripts/preview.richContent.test.ts for the measurement.
+ *
+ * Swimlane lane titles ignore the root key and read only `flowchart.htmlLabels`,
+ * so that one is set as well.
  */
 export function mermaidConfig(theme: string): MermaidConfig {
-	return { startOnLoad: false, theme, htmlLabels: false };
+	return { startOnLoad: false, theme, htmlLabels: false, flowchart: { htmlLabels: false } };
 }
 
 /**
