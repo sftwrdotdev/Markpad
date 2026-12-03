@@ -756,6 +756,13 @@ body {
 	background-color: var(--color-canvas-subtle);
 }
 
+/* Preview → Alternating Table Rows off (#849). The even rows fall back to the
+   same canvas the odd rows already use, so a plain table stays one colour. */
+.markdown-body.table-plain table tr:nth-child(2n) {
+	background-color: var(--color-canvas-default);
+}
+
+
 .markdown-body details summary {
 	cursor: pointer;
 }
