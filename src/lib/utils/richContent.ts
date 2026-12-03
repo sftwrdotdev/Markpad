@@ -303,8 +303,8 @@ function selfAndDescendants(root: HTMLElement, selector: string): Element[] {
 /**
  * The numbers beside a code block, as one text node of `1\n2\n3…`.
  *
- * It is a child of the `<pre>`, not of the `<code>`: the copy button reads the
- * `<code>`'s text, so the numbers can never reach the clipboard that way, and
+ * It is outside the `<code>`: the copy button reads the `<code>`'s text, so
+ * the numbers can never reach the clipboard that way, and
  * `user-select: none` keeps them out of a hand-made selection. `aria-hidden`
  * keeps them out of a screen reader's reading of the code.
  */
@@ -538,10 +538,13 @@ export async function renderRichContent(options: RenderRichContentOptions): Prom
 			// Dropped before it is drawn again, so a block enriched twice (a theme
 			// change re-runs the whole article) never carries two gutters, and a
 			// toggle turned off takes the first one away.
-			preEl.querySelectorAll('.code-gutter').forEach((g) => g.remove());
+			wrapper.querySelectorAll('.code-gutter').forEach((g) => { if (g.parentNode === wrapper) g.remove(); });
 			if (options.lineNumbers) {
 				preEl.classList.add('has-code-gutter');
-				preEl.appendChild(lineNumberGutter(doc, codeContent));
+				// In the shell, not the <pre>: the <pre> scrolls sideways and
+				// would carry the numbers off with the code, as the language
+				// label would be carried off if it lived there.
+				wrapper.insertBefore(lineNumberGutter(doc, codeContent), preEl.nextSibling);
 			} else {
 				preEl.classList.remove('has-code-gutter');
 			}

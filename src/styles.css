@@ -1372,14 +1372,26 @@ body {
 	white-space: pre;
 }
 
+/* A sibling of the <pre> in the shell, laid over its left padding. The same
+   code font and size the preview gives the <pre> and its <code> (MarkdownViewer
+   sets both from --code-font and --code-font-size), and the same line height,
+   so each number sits on its line. Opaque, so code scrolled sideways passes
+   under it. */
 .code-gutter {
 	position: absolute;
-	top: 18px;
-	left: 0.5em;
-	width: 2.5em;
+	z-index: 1;
+	top: 0;
+	left: 0;
+	box-sizing: border-box;
+	width: 3.5em;
+	padding: 18px 0.5em 0 0;
+	font-family: var(--code-font, Consolas, monospace);
+	font-size: var(--code-font-size, 14px);
+	line-height: 1.45;
 	text-align: right;
 	white-space: pre;
-	line-height: inherit;
+	background-color: var(--color-canvas-subtle);
+	border-top-left-radius: 6px;
 	color: var(--md-code-line-number, var(--color-fg-muted));
 	user-select: none;
 	-webkit-user-select: none;

@@ -187,7 +187,9 @@ describe('code block line numbers', () => {
 		assert.equal(first.textContent, '1\n2\n3');
 		assert.equal(second.textContent, '1\n2');
 		assert.equal(first.getAttribute('aria-hidden'), 'true');
-		assert.ok(first.closest('pre')!.classList.contains('has-code-gutter'));
+		assert.ok(first.parentElement!.querySelector(':scope > pre')!.classList.contains('has-code-gutter'));
+		// Outside the <pre>, which scrolls sideways, so the numbers stay put.
+		assert.equal(first.closest('pre'), null);
 	});
 
 	test('the copy button and the code text carry no numbers', async () => {
