@@ -232,6 +232,7 @@ export default {
         lowercase: 'Převést na malá písmena',
         titleCase: 'Velké první písmeno každého slova',
         insertTable: 'Vložit tabulku',
+        insertCallout: 'Vložit callout',
         insertTableRow: 'Vložit řádek níže',
         deleteTableRow: 'Odstranit řádek',
         insertTableColumn: 'Vložit sloupec vpravo',

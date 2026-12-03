@@ -117,6 +117,8 @@
 		<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="m10 10-2 2 2 2"/><path d="m14 10 2 2-2 2"/></svg>
 	{:else if toolId === 'fmt-quote'}
 		<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M4.5 6H10v6.5C10 16 7.5 18 4 18v-2.5c2 0 3.5-1 3.5-3H4.5V6zM14.5 6H20v6.5C20 16 17.5 18 14 18v-2.5c2 0 3.5-1 3.5-3h-3V6z"/></svg>
+	{:else if toolId === 'fmt-callout'}
+		<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4v16"/><rect x="8" y="4" width="12" height="16" rx="2"/><line x1="14" x2="14" y1="8" y2="12"/><line x1="14" x2="14.01" y1="16" y2="16"/></svg>
 	{:else if toolId === 'fmt-heading-1'}
 		<svg width="15" height="15" viewBox="0 0 24 24"><text x="2" y="15" font-family="system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-weight="700" font-size="12" fill="currentColor">H</text><text x="12" y="17" font-family="system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-weight="700" font-size="9" fill="currentColor">1</text></svg>
 	{:else if toolId === 'fmt-heading-2'}

@@ -61,6 +61,7 @@ export type EditorActionDeps = {
 	toggleInlineWrapTool: (id: InlineWrapToolId) => void;
 	toggleTagFormat: (marker: string) => void;
 	toggleLineMarkerTool: (id: LineMarkerToolId) => void;
+	toggleCalloutTool: () => void;
 	wrapAsCodeBlock: () => void;
 	insertLink: () => void;
 	insertSimpleTable: () => void;
@@ -80,6 +81,7 @@ export function editorActions(deps: EditorActionDeps, lang: LanguageCode): Monac
 		toggleInlineWrapTool,
 		toggleTagFormat,
 		toggleLineMarkerTool,
+		toggleCalloutTool,
 		wrapAsCodeBlock,
 		insertLink,
 		insertSimpleTable,
@@ -313,6 +315,19 @@ export function editorActions(deps: EditorActionDeps, lang: LanguageCode): Monac
 				monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.Period,
 			],
 			run: () => toggleLineMarkerTool("fmt-quote"),
+		},
+
+		{
+			id: "fmt-callout",
+			label: t('menu.insertCallout', lang),
+			// Q for quote, since a callout is a quote with a type line. No editor
+			// surveyed binds a callout chord; Mod+Alt+. is Monaco's autoFix on
+			// macOS.
+			keybindings: [
+				monaco.KeyMod.CtrlCmd | monaco.KeyMod.Alt | monaco.KeyCode.KeyQ,
+			],
+			keybindingContext: "!altGraphChord",
+			run: () => toggleCalloutTool(),
 		},
 
 		// Typora binds Ctrl/Cmd+1..6 and Mark Text binds Cmd+1..6; Markpad

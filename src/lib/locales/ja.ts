@@ -232,6 +232,7 @@ export default {
         lowercase: '小文字に変換',
         titleCase: '各単語の先頭を大文字にする',
         insertTable: '表を挿入',
+        insertCallout: 'コールアウトを挿入',
         insertTableRow: '下に行を挿入',
         deleteTableRow: '行を削除',
         insertTableColumn: '右に列を挿入',

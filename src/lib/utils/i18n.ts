@@ -304,6 +304,7 @@ const en = {
         lowercase: 'Convert to Lowercase',
         titleCase: 'Convert to Title Case',
         insertTable: 'Insert Table',
+        insertCallout: 'Insert Callout',
         insertTableRow: 'Insert Row Below',
         deleteTableRow: 'Delete Row',
         insertTableColumn: 'Insert Column Right',

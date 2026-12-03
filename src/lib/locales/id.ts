@@ -232,6 +232,7 @@ export default {
         lowercase: 'Ubah ke huruf kecil',
         titleCase: 'Awali setiap kata dengan huruf besar',
         insertTable: 'Sisipkan Tabel',
+        insertCallout: 'Sisipkan Callout',
         insertTableRow: 'Sisipkan baris di bawah',
         deleteTableRow: 'Hapus baris',
         insertTableColumn: 'Sisipkan kolom di kanan',

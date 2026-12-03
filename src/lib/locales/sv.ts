@@ -232,6 +232,7 @@ export default {
         lowercase: 'Omvandla till gemener',
         titleCase: 'Stor begynnelsebokstav i varje ord',
         insertTable: 'Infoga tabell',
+        insertCallout: 'Infoga callout',
         insertTableRow: 'Infoga rad nedanför',
         deleteTableRow: 'Ta bort rad',
         insertTableColumn: 'Infoga kolumn till höger',

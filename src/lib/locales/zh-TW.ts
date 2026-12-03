@@ -232,6 +232,7 @@ export default {
         lowercase: '轉換為小寫',
         titleCase: '每個單字的首字母大寫',
         insertTable: '插入表格',
+        insertCallout: '插入標註區塊',
         insertTableRow: '在下方插入列',
         deleteTableRow: '刪除列',
         insertTableColumn: '在右側插入欄',

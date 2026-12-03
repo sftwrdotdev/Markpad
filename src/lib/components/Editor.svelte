@@ -9,6 +9,7 @@
 		inlineWrapEdit,
 		inlineWrapSelectionAfter,
 		toggleLineMarker,
+		toggleCallout,
 		type InlineWrapToolId,
 		type LineMarkerToolId,
 	} from '../utils/editorToolbar.js';
@@ -336,6 +337,10 @@
 		transformSelectedLines(id, (lines) => toggleLineMarker(id, lines));
 	};
 
+	const toggleCalloutTool = () => {
+		transformSelectedLines('fmt-callout', toggleCallout);
+	};
+
 	// Enter, Tab, Shift+Tab and the two Mod+Enter keys: utils/editorKeyHandlers.ts.
 	const keyHandlers = () => editorKeyHandlers(editor, monaco);
 	const continueListOnEnter = () => keyHandlers().continueListOnEnter();
@@ -368,6 +373,7 @@
 				toggleInlineWrapTool,
 				toggleTagFormat,
 				toggleLineMarkerTool,
+				toggleCalloutTool,
 				wrapAsCodeBlock,
 				insertLink,
 				insertSimpleTable,

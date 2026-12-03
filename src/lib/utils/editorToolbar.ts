@@ -34,6 +34,7 @@ const BASE_TOOLBAR_TOOLS: ReadonlyArray<Omit<EditorToolbarTool, 'shortcut'>> = [
 	{ id: 'fmt-inline-code', label: '`', labelKey: 'menu.inlineCode', group: 'inline' },
 	{ id: 'fmt-code-block', label: '{}', labelKey: 'menu.codeBlock', group: 'block' },
 	{ id: 'fmt-quote', label: '>', labelKey: 'menu.quote', group: 'block' },
+	{ id: 'fmt-callout', label: '[!]', labelKey: 'menu.insertCallout', group: 'block' },
 	{ id: 'fmt-heading-1', label: 'H1', labelKey: 'menu.heading1', group: 'block' },
 	{ id: 'fmt-heading-2', label: 'H2', labelKey: 'menu.heading2', group: 'block' },
 	{ id: 'fmt-heading-3', label: 'H3', labelKey: 'menu.heading3', group: 'block' },
@@ -145,6 +146,27 @@ const LINE_MARKERS = {
 } satisfies Record<string, LineMarker>;
 
 export type LineMarkerToolId = keyof typeof LINE_MARKERS;
+
+/** A callout's first line: `> [!type]`, an optional fold sign, then its title. */
+const CALLOUT_HEAD = /^>[ \t]?\[![\w-]+\][+-]?(?:[ \t]+|$)/;
+
+/**
+ * Wraps the selected lines in a `> [!note]` callout, or unwraps a selection
+ * that already is one.
+ *
+ * The callout is written without `+` or `-`, so it renders open and cannot be
+ * folded; adding the sign by hand makes it foldable (#1073). Any title after
+ * the head survives an unwrap as a line of its own.
+ */
+export function toggleCallout(lines: readonly string[]): string[] {
+	const [head = '', ...body] = lines;
+	if (CALLOUT_HEAD.test(head) && body.every((line) => line.startsWith('>'))) {
+		const title = head.replace(CALLOUT_HEAD, '');
+		const unquoted = body.map((line) => line.replace(/^>[ \t]?/, ''));
+		return title ? [title, ...unquoted] : unquoted.length > 0 ? unquoted : [''];
+	}
+	return ['> [!note]', ...lines.map((line) => (line.trim() ? `> ${line}` : '>'))];
+}
 
 export const LINE_MARKER_TOOL_IDS = Object.keys(LINE_MARKERS) as LineMarkerToolId[];
 

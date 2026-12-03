@@ -171,6 +171,7 @@ export function buildMenuModel(state: MenuState): MenuNode[] {
 						format(t('menu.inlineCode', lang), 'fmt-inline-code'),
 						format(t('menu.codeBlock', lang), 'fmt-code-block'),
 						format(t('menu.quote', lang), 'fmt-quote'),
+						format(t('menu.insertCallout', lang), 'fmt-callout'),
 						separator,
 						format(t('menu.heading1', lang), 'fmt-heading-1'),
 						format(t('menu.heading2', lang), 'fmt-heading-2'),

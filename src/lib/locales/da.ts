@@ -232,6 +232,7 @@ export default {
         lowercase: 'Skift til små bogstaver',
         titleCase: 'Stort begyndelsesbogstav i hvert ord',
         insertTable: 'Indsæt tabel',
+        insertCallout: 'Indsæt callout',
         insertTableRow: 'Indsæt række nedenfor',
         deleteTableRow: 'Slet række',
         insertTableColumn: 'Indsæt kolonne til højre',

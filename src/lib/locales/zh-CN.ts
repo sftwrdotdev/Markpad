@@ -236,6 +236,7 @@ export default {
         lowercase: '转换为小写',
         titleCase: '每个单词首字母大写',
         insertTable: '插入表格',
+        insertCallout: '插入标注块',
         insertTableRow: '在下方插入行',
         deleteTableRow: '删除行',
         insertTableColumn: '在右侧插入列',

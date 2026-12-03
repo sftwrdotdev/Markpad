@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
-import { DEFAULT_EDITOR_TOOLBAR_ORDER, getEditorToolbarAdjacentMove, getEditorToolbarReorderMove, getEditorToolbarTools, getVisibleEditorToolbarTools, INLINE_WRAP_TOOL_IDS, inlineWrapEdit, inlineWrapSelectionAfter, type InlineWrapToolId, LINE_MARKER_TOOL_IDS, type LineMarkerToolId, normalizeEditorToolbarHidden, normalizeEditorToolbarOrder, toggleInlineWrap, toggleLineMarker } from '../src/lib/utils/editorToolbar.js';
+import { DEFAULT_EDITOR_TOOLBAR_ORDER, getEditorToolbarAdjacentMove, getEditorToolbarReorderMove, getEditorToolbarTools, getVisibleEditorToolbarTools, INLINE_WRAP_TOOL_IDS, inlineWrapEdit, inlineWrapSelectionAfter, type InlineWrapToolId, LINE_MARKER_TOOL_IDS, type LineMarkerToolId, normalizeEditorToolbarHidden, normalizeEditorToolbarOrder, toggleCallout, toggleInlineWrap, toggleLineMarker } from '../src/lib/utils/editorToolbar.js';
 import { DEFAULT_TITLEBAR_TOOLBAR_ORDER, getConfiguredTitlebarToolbarIds, getTitlebarToolbarActions, getTitlebarToolbarAdjacentMove, getTitlebarToolbarReorderMove, normalizeTitlebarToolbarHidden, normalizeTitlebarToolbarOrder, normalizeTitlebarToolbarPlacement, viewModeOf, visibleTitlebarActionIds } from '../src/lib/utils/titlebarToolbar.js';
 
 describe('editor toolbar', () => {
@@ -23,6 +23,7 @@ describe('editor toolbar', () => {
 			'fmt-inline-code',
 			'fmt-code-block',
 			'fmt-quote',
+			'fmt-callout',
 			'fmt-heading-1',
 			'fmt-heading-2',
 			'fmt-heading-3',
@@ -93,10 +94,10 @@ describe('editor toolbar', () => {
 
 		assert.equal(tools[0]?.id, 'fmt-italic');
 		assert.equal(tools.some((tool) => tool.id === 'fmt-bold'), false);
-		// 15 tools in the catalogue, one hidden. Counted rather than derived from
+		// 16 tools in the catalogue, one hidden. Counted rather than derived from
 		// the default order: `DEFAULT_EDITOR_TOOLBAR_ORDER.length - 1` shrinks with
 		// the catalogue and stays true.
-		assert.equal(tools.length, 14);
+		assert.equal(tools.length, 15);
 	});
 
 	test('toolbar reorder helpers resolve drag and keyboard moves', () => {
@@ -226,6 +227,25 @@ describe('editor toolbar', () => {
 			assert.deepEqual(toggleLineMarker(id, [from]), [to]);
 		});
 	}
+
+	// #1073: the callout button writes the plain, non-foldable form the reporter
+	// asked for, and a second press takes it back off.
+	test('the callout button wraps the selected lines in a note callout', () => {
+		assert.deepEqual(toggleCallout(['alpha', '', 'beta']), ['> [!note]', '> alpha', '>', '> beta']);
+		assert.deepEqual(toggleCallout(['']), ['> [!note]', '>']);
+	});
+
+	test('the callout button unwraps a callout of any type, fold sign and title', () => {
+		assert.deepEqual(toggleCallout(['> [!note]', '> alpha', '>', '> beta']), ['alpha', '', 'beta']);
+		assert.deepEqual(toggleCallout(['> [!warning]- Careful', '> alpha']), ['Careful', 'alpha']);
+		assert.deepEqual(toggleCallout(['> [!tip]']), ['']);
+	});
+
+	test('a plain quote is wrapped as a callout, not unwrapped', () => {
+		assert.deepEqual(toggleCallout(['> alpha']), ['> [!note]', '> > alpha']);
+		// A callout head over lines that are not all quoted is not one block.
+		assert.deepEqual(toggleCallout(['> [!note]', 'alpha']), ['> [!note]', '> > [!note]', '> alpha']);
+	});
 
 	test('a selection that mixes marker types converges on the toggled one', () => {
 		assert.deepEqual(
