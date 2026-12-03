@@ -190,6 +190,9 @@ function readingContext(osType: string): KeyContext {
 /**
  * Which command the document-level dispatcher means by each chord.
  *
+ * `keyOf` is the `e.key` each physical key types, US English by default, so a
+ * caller can press the same keys on another layout.
+ *
  * The dispatcher is IMPORTED and called — `viewerCommandFor` is a plain
  * function of the keystroke and a seven-field context, so there is nothing to
  * extract, transpile or stand in for. It used to be the body of
@@ -209,7 +212,10 @@ function readingContext(osType: string): KeyContext {
  * Nothing here can go that way again. `viewerCommandFor` closes over nothing, so
  * a dependency it grows is a compile error at this call site rather than a stub.
  */
-export function documentKeymap(osType: string): Map<Chord, ViewerCommand> {
+export function documentKeymap(
+	osType: string,
+	keyOf: (key: { key: string; code: string }) => string = ({ key }) => key,
+): Map<Chord, ViewerCommand> {
 	const context = readingContext(osType);
 	const map = new Map<Chord, ViewerCommand>();
 
@@ -222,7 +228,7 @@ export function documentKeymap(osType: string): Map<Chord, ViewerCommand> {
 			for (const altKey of [false, true]) {
 				for (const entry of FUZZ_KEYS) {
 					const command = viewerCommandFor(
-						{ ...primary, shiftKey, altKey, key: entry.key, code: entry.code, target: null },
+						{ ...primary, shiftKey, altKey, key: keyOf(entry), code: entry.code, target: null },
 						context,
 					);
 					if (command) map.set(label({ ...primary, shiftKey, altKey, keyCode: entry.keyCode }), command);
