@@ -79,6 +79,19 @@ function formatParts(parts: ChordParts): string {
 }
 
 /**
+ * Whether `chord` is spelled the way the registry spells one: modifiers from
+ * Mod, Ctrl, Alt and Shift, each once, then one key that is not a modifier.
+ * What a settings file is checked against before its chords reach a menu.
+ */
+export function isChord(chord: string): boolean {
+	const tokens = chord.split('+');
+	const key = tokens.pop() ?? '';
+	const modifiers = ['Mod', 'Ctrl', 'Alt', 'Shift'];
+	if (!key || modifiers.includes(key)) return false;
+	return tokens.every((token) => modifiers.includes(token)) && new Set(tokens).size === tokens.length;
+}
+
+/**
  * The same chord with its modifiers in the registry's order: Mod, Ctrl, Alt,
  * Shift. Given a platform other than macOS, a literal Ctrl becomes Mod, since
  * there they are the same key.

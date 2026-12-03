@@ -32,7 +32,7 @@
  */
 import type { ViewerCommand } from './viewerKeymap.js';
 import type { TranslationKey } from './i18n.js';
-import { type ChordKeystroke, keystrokeMatches, keystrokeOfChord, normalizeChord } from './chords.js';
+import { type ChordKeystroke, isChord, keystrokeMatches, keystrokeOfChord, normalizeChord } from './chords.js';
 
 type ShortcutGroup = 'file' | 'edit' | 'keys' | 'view' | 'window';
 
@@ -590,6 +590,21 @@ const byId = new Map(SHORTCUTS.map((entry) => [entry.id, entry]));
 /** The chords the user recorded, by row id. An empty list unbinds the row. */
 export type ShortcutOverrides = Readonly<Record<string, readonly string[]>>;
 
+/**
+ * The stored shortcut overrides with anything that is not a list of chords
+ * dropped, so a hand-edited settings file cannot hand the menu an accelerator
+ * like a lone `Mod`, which would stop the whole macOS menu being built.
+ */
+export function normalizeShortcutOverrides(value: Record<string, unknown> | null | undefined): Record<string, string[]> {
+	const result: Record<string, string[]> = {};
+	for (const [id, chords] of Object.entries(value ?? {})) {
+		if (Array.isArray(chords) && chords.every((chord) => typeof chord === 'string' && isChord(chord))) {
+			result[id] = [...chords];
+		}
+	}
+	return result;
+}
+
 let overrideSource: () => ShortcutOverrides = () => ({});
 
 /**
@@ -613,6 +628,20 @@ export function setShortcutOverrideSource(source: () => ShortcutOverrides): void
 export function isRebindable(entry: ShortcutEntry): boolean {
 	if (entry.group === 'keys' || entry.monacoCommand || entry.editorCommand || entry.documentExempt) return false;
 	return entry.editorAction === true || entry.documentCommands?.length === 1;
+}
+
+/**
+ * Chords the document keymap answers for a row without the registry listing
+ * them: Zoom In takes `+` as well as `=`, and `+` is Shift+= on a US layout.
+ * Not printed in the panel, but taken all the same, so a recording cannot
+ * claim one and a row recorded away from its defaults gives them up too.
+ */
+const UNLISTED_CHORDS: Readonly<Record<string, readonly string[]>> = {
+	'view-zoom-in': ['Mod+Shift+='],
+};
+
+function defaultChordsOf(entry: ShortcutEntry): readonly string[] {
+	return [...entry.chords, ...(UNLISTED_CHORDS[entry.id] ?? [])];
 }
 
 /** The chords this row answers now: the user's, or the registry's. */
@@ -648,7 +677,7 @@ export function keystrokeForKeymap<E extends ChordKeystroke>(e: E, platform: Sho
 		const entry = byId.get(id);
 		if (!entry?.documentCommands || !isRebindable(entry) || !entry.chords[0]) continue;
 		if (chords.some((chord) => keystrokeMatches(e, chord, platform))) return keystrokeOfChord(entry.chords[0], platform);
-		if (entry.chords.some((chord) => keystrokeMatches(e, chord, platform))) released = true;
+		if (defaultChordsOf(entry).some((chord) => keystrokeMatches(e, chord, platform))) released = true;
 	}
 	return released ? null : e;
 }
@@ -660,7 +689,11 @@ export function keystrokeForKeymap<E extends ChordKeystroke>(e: E, platform: Sho
  */
 export function chordOwner(chord: string, id: string, platform: ShortcutPlatform): ShortcutEntry | undefined {
 	const wanted = normalizeChord(chord, platform);
-	return SHORTCUTS.find((entry) => entry.id !== id && chordsFor(entry).some((c) => normalizeChord(c, platform) === wanted));
+	return SHORTCUTS.find((entry) => {
+		if (entry.id === id) return false;
+		const answered = recordedChords(entry.id) ?? defaultChordsOf(entry);
+		return answered.some((c) => normalizeChord(c, platform) === wanted);
+	});
 }
 
 /**

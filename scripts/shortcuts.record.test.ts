@@ -4,12 +4,13 @@ import { afterEach, describe, test } from 'node:test';
 import { KeyCode } from 'monaco-editor/esm/vs/editor/common/standalone/standaloneEnums.js';
 import { KeyMod } from 'monaco-editor/esm/vs/editor/common/services/editorBaseApi.js';
 
-import { chordOfKeystroke, keystrokeOfChord, normalizeChord, monacoKeybindingOf, type ChordKeystroke } from '../src/lib/utils/chords.js';
+import { chordOfKeystroke, isChord, keystrokeOfChord, normalizeChord, monacoKeybindingOf, type ChordKeystroke } from '../src/lib/utils/chords.js';
 import { editorActions, type EditorActionDeps } from '../src/lib/utils/editorActions.js';
 import { buildMenuModel, type MenuNode } from '../src/lib/utils/appMenu.js';
 import {
 	chordOwner,
 	isRebindable,
+	normalizeShortcutOverrides,
 	setShortcutOverrideSource,
 	shortcutLabel,
 	shortcutSections,
@@ -156,6 +157,15 @@ describe('a recorded chord, everywhere the registry is read', () => {
 		assert.equal(viewerCommandFor(stroke('Tab', 'Tab', { ctrlKey: true }), context('windows')), null);
 	});
 
+	test('Zoom In takes `+` as well as `=`, so `+` cannot be recorded for another row', () => {
+		assert.equal(chordOwner('Mod+Shift+=', 'file-open', 'windows')?.id, 'view-zoom-in');
+		// Moved away, Zoom In gives up both spellings.
+		useOverrides({ 'view-zoom-in': ['Mod+Alt+J'] });
+		assert.equal(chordOwner('Mod+Shift+=', 'file-open', 'windows'), undefined);
+		assert.equal(viewerCommandFor(stroke('+', 'Equal', { ctrlKey: true, shiftKey: true }), context('windows')), null);
+		assert.equal(viewerCommandFor(stroke('j', 'KeyJ', { ctrlKey: true, altKey: true }), context('windows')), 'zoom-in');
+	});
+
 	test('the editor binds its action to the recorded chord, and an unbound action to none', () => {
 		const deps = new Proxy({ monaco: { KeyMod, KeyCode }, isMac: true, settings: {} } as Record<string, unknown>, {
 			get: (target, key) => (typeof key === 'string' && key in target ? target[key] : () => undefined),
@@ -165,5 +175,19 @@ describe('a recorded chord, everywhere the registry is read', () => {
 		assert.deepEqual(actions.get('fmt-bold')?.keybindings, [KeyMod.CtrlCmd | KeyMod.Alt | KeyCode.KeyJ]);
 		assert.deepEqual(actions.get('fmt-italic')?.keybindings, []);
 		assert.deepEqual(actions.get('fmt-underline')?.keybindings, [KeyMod.CtrlCmd | KeyCode.KeyU]);
+	});
+});
+
+describe('stored overrides', () => {
+	test('a chord with no key, or not a chord at all, is dropped on load', () => {
+		assert.equal(isChord('Mod+Alt+J'), true);
+		assert.equal(isChord('F6'), true);
+		assert.equal(isChord('Mod'), false);
+		assert.equal(isChord('Mod+Mod+J'), false);
+		assert.equal(isChord('Hyper+J'), false);
+		assert.deepEqual(
+			normalizeShortcutOverrides({ 'file-open': ['Mod'], 'file-save': ['Mod+Alt+S'], 'file-new': [], 'x': 'Mod+J' }),
+			{ 'file-save': ['Mod+Alt+S'], 'file-new': [] },
+		);
 	});
 });

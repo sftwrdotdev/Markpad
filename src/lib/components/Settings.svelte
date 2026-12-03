@@ -106,9 +106,11 @@
 		return () => window.removeEventListener('keydown', handleRecordKey, true);
 	});
 
-	// Closing Settings mid-recording must give the keyboard back.
-	$effect(() => () => {
-		if (shortcutRecording.active) shortcutRecording.active = false;
+	// Closing Settings mid-recording must give the keyboard back. The component
+	// stays mounted while closed, so this watches `show` rather than waiting
+	// for a destroy that does not come.
+	$effect(() => {
+		if (!show && recordingId) stopRecording();
 	});
 
 	let activeCategory = $state<'editor' | 'preview' | 'appearance' | 'toolbars' | 'files' | 'shortcuts'>('editor');

@@ -1,5 +1,5 @@
 import { commands } from '../bindings.js';
-import { setShortcutOverrideSource } from '../utils/shortcuts.js';
+import { normalizeShortcutOverrides, setShortcutOverrideSource } from '../utils/shortcuts.js';
 import {
 	DEFAULT_EDITOR_TOOLBAR_ORDER,
 	applyEditorToolbarMove,
@@ -314,21 +314,6 @@ function parseStoredStringList(value: string | null): string[] | null {
 	} catch {
 		return null;
 	}
-}
-
-/**
- * The stored shortcut overrides with anything that is not a list of chord
- * strings dropped, so a hand-edited or older settings file cannot put a
- * non-string where the keymap expects a chord.
- */
-export function normalizeShortcutOverrides(value: Record<string, unknown> | null | undefined): Record<string, string[]> {
-	const result: Record<string, string[]> = {};
-	for (const [id, chords] of Object.entries(value ?? {})) {
-		if (Array.isArray(chords) && chords.every((chord) => typeof chord === 'string' && chord.length > 0)) {
-			result[id] = [...chords];
-		}
-	}
-	return result;
 }
 
 function parseStoredRecord(value: string | null): Record<string, unknown> | null {

@@ -6,6 +6,7 @@ import { afterAll, describe, onTestFinished, test } from 'vitest';
 import { getSupportedLanguages, type TranslationKey } from '../src/lib/utils/i18n.js';
 import { translations } from './allTranslations.js';
 import { readSource } from './sourceTree.js';
+import { runeProps } from './runeProps.svelte.js';
 import { updatedEditorOptions } from '../src/lib/utils/editorOptions.js';
 
 // Plain TypeScript, no runes: safe to import statically, unlike the store below.
@@ -1602,7 +1603,8 @@ describe('recording a shortcut', async () => {
 		settings.resetAllShortcuts();
 		const target = document.body.appendChild(document.createElement('div'));
 		let closed = false;
-		const app = mount(Settings, { target, props: { show: true, onclose: () => { closed = true; } }, intro: false });
+		const props = runeProps({ show: true, onclose: () => { closed = true; } });
+		const app = mount(Settings, { target, props, intro: false });
 		onTestFinished(() => {
 			unmount(app);
 			target.remove();
@@ -1621,7 +1623,7 @@ describe('recording a shortcut', async () => {
 			(document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init }));
 			flushSync();
 		};
-		return { target, button, row, press, closed: () => closed };
+		return { target, button, row, press, props, closed: () => closed };
 	}
 
 	test('click a chord, press a new one, and it is saved and shown', async () => {
@@ -1671,6 +1673,22 @@ describe('recording a shortcut', async () => {
 		flushSync();
 		assert.equal(settings.shortcutOverrides['file-open'], undefined);
 		assert.equal(button('file-open').textContent!.trim(), 'Cmd+O');
+	});
+
+	test('closing Settings while recording gives the keyboard back', async () => {
+		const { button, props } = await openShortcuts();
+		button('file-open').click();
+		flushSync();
+		assert.equal(shortcutRecording.active, true);
+		// jsdom has no Web Animations; the modal's outro asks for one.
+		const previousAnimate = Element.prototype.animate;
+		Element.prototype.animate = function () {
+			return { cancel() {}, finish() {}, onfinish: null, finished: Promise.resolve(), currentTime: 0 } as unknown as Animation;
+		};
+		onTestFinished(() => { Element.prototype.animate = previousAnimate; });
+		props.show = false;
+		flushSync();
+		assert.equal(shortcutRecording.active, false);
 	});
 
 	test('rows the user cannot rebind have no recorder', async () => {
