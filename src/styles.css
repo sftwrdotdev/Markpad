@@ -1633,6 +1633,14 @@ body {
 		orphans: 3;
 		widows: 3;
 	}
+	/* Coloured headings are for reading on screen (#171): a PDF keeps the
+	   theme's heading colour. */
+	.markdown-body :is(h1, h2, h3, h4, h5) {
+		color: var(--md-heading, inherit);
+	}
+	.markdown-body h6 {
+		color: var(--md-heading, var(--color-fg-muted));
+	}
 	.markdown-body h1,
 	.markdown-body h2,
 	.markdown-body h3,

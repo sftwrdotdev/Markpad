@@ -143,6 +143,19 @@ describe('stylesheet', () => {
 			.map((rule) => rule.style.getPropertyValue(property))
 			.join(' ');
 
+	// #171: a PDF of the document is shared with others and keeps the theme's colour.
+	test('printing drops the coloured headings', () => {
+		const style = document.createElement('style');
+		style.textContent = readSource('src/styles.css');
+		document.head.appendChild(style);
+		onTestFinished(() => style.remove());
+		const print = [...style.sheet!.cssRules].find((rule): rule is CSSMediaRule => rule instanceof CSSMediaRule && rule.media.mediaText === 'print')!;
+		const headings = [...print.cssRules].filter((rule): rule is CSSStyleRule => rule instanceof CSSStyleRule && /h[1-6]/.test(rule.selectorText) && rule.style.getPropertyValue('color') !== '');
+		assert.ok(headings.length > 0);
+		for (const rule of headings) assert.doesNotMatch(rule.style.getPropertyValue('color'), /--md-h\d/);
+		assert.ok(headings.some((rule) => rule.selectorText.includes('h1')));
+	});
+
 	// #1055: it was a fixed blue that looked wrong on warm themes.
 	test('the preview selection colour is the variable, with the old blue as its default', () => {
 		const value = declared('::selection', 'background-color');
