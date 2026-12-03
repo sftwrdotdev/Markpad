@@ -160,7 +160,9 @@ const CALLOUT_HEAD = /^>[ \t]?\[![\w-]+\][+-]?(?:[ \t]+|$)/;
  */
 export function toggleCallout(lines: readonly string[]): string[] {
 	const [head = '', ...body] = lines;
-	if (CALLOUT_HEAD.test(head) && body.every((line) => line.startsWith('>'))) {
+	// A body line that is itself a callout head means the selection is two
+	// callouts, and stripping its `>` would turn the second into plain text.
+	if (CALLOUT_HEAD.test(head) && body.every((line) => line.startsWith('>') && !CALLOUT_HEAD.test(line))) {
 		const title = head.replace(CALLOUT_HEAD, '');
 		const unquoted = body.map((line) => line.replace(/^>[ \t]?/, ''));
 		return title ? [title, ...unquoted] : unquoted.length > 0 ? unquoted : [''];

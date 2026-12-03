@@ -245,6 +245,8 @@ describe('editor toolbar', () => {
 		assert.deepEqual(toggleCallout(['> alpha']), ['> [!note]', '> > alpha']);
 		// A callout head over lines that are not all quoted is not one block.
 		assert.deepEqual(toggleCallout(['> [!note]', 'alpha']), ['> [!note]', '> > [!note]', '> alpha']);
+		// Two callouts in a row are two blocks: the second head keeps its `>`.
+		assert.deepEqual(toggleCallout(['> [!note]', '> [!warning]', '> beta']), ['> [!note]', '> > [!note]', '> > [!warning]', '> > beta']);
 	});
 
 	test('a selection that mixes marker types converges on the toggled one', () => {
