@@ -12,6 +12,7 @@
 		stepWithinRange,
 		CODE_FONT_SIZE_RANGE,
 		DEFAULT_FONTS,
+		DEFAULT_HEADING_COLORS,
 		EDITOR_FONT_SIZE_RANGE,
 		EDITOR_MAX_WIDTH_RANGE,
 		PREVIEW_FONT_SIZE_RANGE,
@@ -43,14 +44,14 @@
 		onclose,
 	} = $props<{ show?: boolean; theme?: ThemeSetting; onSetTheme?: (t: ThemeSetting) => void; onclose: () => void }>();
 
-	let activeCategory = $state<'editor' | 'preview' | 'appearance' | 'toolbars' | 'files' | 'shortcuts'>('editor');
+	let activeCategory = $state<'editor' | 'preview' | 'appearance' | 'colors' | 'toolbars' | 'files' | 'shortcuts'>('editor');
 	let highlightMenuOpen = $state(false);
 	let search = $state('');
 	type Category = typeof activeCategory;
 	type SearchResult = { category: Category; label: string; description?: string; target?: string };
 	const categories: { id: Category; label: TranslationKey }[] = [
 		{ id: 'editor', label: 'settings.editor' }, { id: 'preview', label: 'settings.preview' },
-		{ id: 'appearance', label: 'settings.appearance' }, { id: 'toolbars', label: 'settings.toolbars' },
+		{ id: 'appearance', label: 'settings.appearance' }, { id: 'colors', label: 'settings.colors' }, { id: 'toolbars', label: 'settings.toolbars' },
 		{ id: 'files', label: 'settings.files' }, { id: 'shortcuts', label: 'settings.shortcuts' },
 	];
 	let searchResults = $derived.by(() => {
@@ -58,7 +59,7 @@
 		const query = search.trim().toLocaleLowerCase();
 		if (!query) return [];
 		const results: SearchResult[] = categories.map(({ id, label }) => ({ category: id, label: t(label, language) }));
-		for (const category of ['editor', 'preview', 'appearance', 'files'] as const) {
+		for (const category of ['editor', 'preview', 'appearance', 'colors', 'files'] as const) {
 			for (const row of SETTINGS_PANES[category].rows) {
 				if (row.id === 'macos-image-scaling' && settings.osType !== 'macos') continue;
 				const description = row.hintKey ?? row.titleKey ?? row.inactiveTitleKey;
@@ -202,7 +203,22 @@
 		previewFontSize: settings.previewFontSize !== PREVIEW_FONT_SIZE_RANGE.default,
 		codeFont: settings.codeFont !== defaultFonts.codeFont,
 		codeFontSize: settings.codeFontSize !== CODE_FONT_SIZE_RANGE.default,
+		previewSelectionColor: settings.previewSelectionColor !== '',
+		previewQuoteBackground: settings.previewQuoteBackground !== '',
+		previewQuoteBorder: settings.previewQuoteBorder !== '',
+		codeLineNumbers: settings.codeLineNumbers,
+		codeLineNumberColor: settings.codeLineNumberColor !== '',
+		coloredHeadings: settings.coloredHeadings,
+		headingColor1: settings.headingColor1 !== DEFAULT_HEADING_COLORS[0],
+		headingColor2: settings.headingColor2 !== DEFAULT_HEADING_COLORS[1],
+		headingColor3: settings.headingColor3 !== DEFAULT_HEADING_COLORS[2],
+		headingColor4: settings.headingColor4 !== DEFAULT_HEADING_COLORS[3],
+		headingColor5: settings.headingColor5 !== DEFAULT_HEADING_COLORS[4],
+		headingColor6: settings.headingColor6 !== DEFAULT_HEADING_COLORS[5],
 	});
+	let colorsSettingsModified = $derived(
+		SETTINGS_PANES.colors.rows.some((row) => 'key' in row && row.key !== undefined && (modified as Record<string, boolean>)[row.key]),
+	);
 	let editorSettingsModified = $derived(
 		modified.editorFont || modified.editorFontSize || modified.editorMaxWidth,
 	);
@@ -616,6 +632,9 @@
 	}
 
 
+	/** What a picker shows while it follows the theme: the page cannot read the theme's own colour back. */
+	const FOLLOW_THEME_SWATCH = '#888888';
+
 	function rowModified(row: SettingsRow): boolean {
 		return 'key' in row && row.key !== undefined ? ((modified as Record<string, boolean>)[row.key] ?? false) : false;
 	}
@@ -865,6 +884,21 @@
 					</select>
 					<svg class="select-arrow" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
 				</div>
+			{:else if row.kind === 'color'}
+				{@const value = settings[row.key]}
+				{@const disabled = row.inactive?.(settings) ?? false}
+				<div class="color-control">
+					<input
+						type="color"
+						id={row.id}
+						class:following={!value}
+						value={value || FOLLOW_THEME_SWATCH}
+						{disabled}
+						oninput={(e) => (settings[row.key] = e.currentTarget.value)} />
+					<button class="reset-text-btn" class:disabled={!value || disabled} disabled={!value || disabled} onclick={() => (settings[row.key] = '')}>
+						{t('settings.colorFollowTheme', settings.language)}
+					</button>
+				</div>
 			{:else if row.kind === 'toggle'}
 				<label class="toggle">
 					{#if row.key}
@@ -965,6 +999,21 @@
 								></path>
 							</svg>
 							{t('settings.appearance', settings.language)}
+					</button>
+					<button class="nav-item" class:active={activeCategory === 'colors'} onclick={() => selectCategory('colors')}>
+						<svg
+								xmlns="http://www.w3.org/2000/svg"
+								width="16"
+								height="16"
+								viewBox="0 0 24 24"
+								fill="none"
+								stroke="currentColor"
+								stroke-width="2"
+								stroke-linecap="round"
+								stroke-linejoin="round">
+								<path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"></path>
+							</svg>
+							{t('settings.colors', settings.language)}
 					</button>
 					<button class="nav-item" class:active={activeCategory === 'toolbars'} onclick={() => selectCategory('toolbars')}>
 						<svg
@@ -1115,6 +1164,22 @@
 							{@render settingRow(row)}
 						{/each}
 					</div>
+					{:else if activeCategory === 'colors'}
+						<div class="settings-group">
+							<div class="settings-group-header">
+								<h2>{t('settings.colorsSettings', settings.language)}</h2>
+								<button
+									class="reset-text-btn"
+									class:disabled={!colorsSettingsModified}
+									onclick={() => SETTINGS_PANES.colors.reset?.(settings)}>
+									{t('settings.resetColors', settings.language)}
+								</button>
+							</div>
+
+							{#each SETTINGS_PANES.colors.rows as row (row.id)}
+								{@render settingRow(row)}
+							{/each}
+						</div>
 					{:else if activeCategory === 'toolbars'}
 					<div class="settings-group">
 						<div class="settings-group-header">
@@ -1781,6 +1846,26 @@
 	.setting-item.inactive .number-input,
 	.setting-item.inactive .spin-btn {
 		cursor: default;
+	}
+
+	.color-control {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+	}
+
+	.color-control input[type='color'] {
+		width: 34px;
+		height: 24px;
+		padding: 0;
+		border: 1px solid var(--color-border-default);
+		border-radius: 4px;
+		background: transparent;
+		cursor: pointer;
+	}
+
+	.color-control input[type='color'].following {
+		opacity: 0.5;
 	}
 
 	.reset-text-btn.disabled {

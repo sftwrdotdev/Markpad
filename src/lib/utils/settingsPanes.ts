@@ -30,6 +30,17 @@ import {
 type BooleanKey = { [K in keyof SettingsStore]: SettingsStore[K] extends boolean ? K : never }[keyof SettingsStore];
 type NumberKey = 'editorFontSize' | 'editorMaxWidth' | 'previewFontSize' | 'codeFontSize';
 type FontKey = 'editorFont' | 'previewFont' | 'codeFont';
+type ColorKey =
+	| 'previewSelectionColor'
+	| 'previewQuoteBackground'
+	| 'previewQuoteBorder'
+	| 'codeLineNumberColor'
+	| 'headingColor1'
+	| 'headingColor2'
+	| 'headingColor3'
+	| 'headingColor4'
+	| 'headingColor5'
+	| 'headingColor6';
 type SelectKey = 'wordWrap' | 'tabPosition' | 'folderSide' | 'sidebarStackOrder' | 'tocFollows' | 'openFileMode' | 'openFileTarget';
 
 type RowBase = {
@@ -58,9 +69,11 @@ export type ToggleRow = RowBase & {
 	checked?: (s: SettingsStore) => boolean;
 	toggle?: (s: SettingsStore) => void;
 };
+/** A native colour picker plus a button that clears it. The empty string means "follow the theme". */
+export type ColorRow = RowBase & { kind: 'color'; key: ColorKey };
 export type CustomRow = RowBase & { kind: 'custom' };
 
-export type SettingsRow = FontRow | NumberRow | PreviewWidthRow | SelectRow | ToggleRow | CustomRow;
+export type SettingsRow = FontRow | NumberRow | PreviewWidthRow | SelectRow | ToggleRow | ColorRow | CustomRow;
 
 export type SettingsPane = {
 	rows: readonly SettingsRow[];
@@ -73,7 +86,7 @@ export function folderSideFollowsTabs(s: SettingsStore): boolean {
 	return s.tabPlacement === 'left' || s.tabPlacement === 'right';
 }
 
-export const SETTINGS_PANES: Record<'editor' | 'preview' | 'appearance' | 'files', SettingsPane> = {
+export const SETTINGS_PANES: Record<'editor' | 'preview' | 'appearance' | 'colors' | 'files', SettingsPane> = {
 	editor: {
 		reset: (s) => {
 			s.resetEditorFont();
@@ -221,6 +234,26 @@ export const SETTINGS_PANES: Record<'editor' | 'preview' | 'appearance' | 'files
 			},
 			{ kind: 'toggle', id: 'appearance-focus-mode', labelKey: 'settings.focusMode', hintKey: 'settings.focusModeHint', key: 'focusMode' },
 			{ kind: 'toggle', id: 'appearance-typewriter-mode', labelKey: 'settings.typewriterMode', hintKey: 'settings.typewriterModeHint', key: 'typewriterMode' },
+		],
+	},
+	colors: {
+		reset: (s) => s.resetColors(),
+		rows: [
+			{ kind: 'color', id: 'colors-selection', labelKey: 'settings.previewSelectionColor', key: 'previewSelectionColor' },
+			{ kind: 'color', id: 'colors-quote-background', labelKey: 'settings.previewQuoteBackground', key: 'previewQuoteBackground' },
+			{ kind: 'color', id: 'colors-quote-border', labelKey: 'settings.previewQuoteBorder', key: 'previewQuoteBorder' },
+			{ kind: 'toggle', id: 'colors-code-line-numbers', labelKey: 'settings.codeLineNumbers', key: 'codeLineNumbers' },
+			{ kind: 'color', id: 'colors-code-line-number', labelKey: 'settings.codeLineNumberColor', key: 'codeLineNumberColor', inactive: (s) => !s.codeLineNumbers },
+			{ kind: 'toggle', id: 'colors-colored-headings', labelKey: 'settings.coloredHeadings', hintKey: 'settings.coloredHeadingsHint', key: 'coloredHeadings' },
+			...([1, 2, 3, 4, 5, 6] as const).map(
+				(level): ColorRow => ({
+					kind: 'color',
+					id: `colors-heading-${level}`,
+					labelKey: `settings.headingColor${level}`,
+					key: `headingColor${level}`,
+					inactive: (s) => !s.coloredHeadings,
+				}),
+			),
 		],
 	},
 	files: {

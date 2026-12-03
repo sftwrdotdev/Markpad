@@ -240,6 +240,12 @@ export interface RenderRichContentOptions {
 	onCopyCode?: (code: string, label: HTMLElement) => void;
 	/** Copy a diagram as an image. Omitted for an exported file, like `onCopyCode`. */
 	onCopyDiagram?: (container: HTMLElement, button: HTMLElement) => void;
+	/**
+	 * Draws a line-number gutter in each code block. Only the preview asks:
+	 * the exports build their article through this same function and must not
+	 * carry numbers into a file or onto paper.
+	 */
+	lineNumbers?: boolean;
 	/** Injected so diagram ids are deterministic under test. */
 	idFactory?: (index: number) => string;
 	onError?: (error: unknown) => void;
@@ -292,6 +298,23 @@ function selfAndDescendants(root: HTMLElement, selector: string): Element[] {
 	const matches: Element[] = root.matches(selector) ? [root] : [];
 	matches.push(...root.querySelectorAll(selector));
 	return matches;
+}
+
+/**
+ * The numbers beside a code block, as one text node of `1\n2\n3…`.
+ *
+ * It is a child of the `<pre>`, not of the `<code>`: the copy button reads the
+ * `<code>`'s text, so the numbers can never reach the clipboard that way, and
+ * `user-select: none` keeps them out of a hand-made selection. `aria-hidden`
+ * keeps them out of a screen reader's reading of the code.
+ */
+function lineNumberGutter(doc: Document, code: string): HTMLElement {
+	const lines = code.replace(/\n$/, '').split('\n').length;
+	const gutter = doc.createElement('span');
+	gutter.className = 'code-gutter';
+	gutter.setAttribute('aria-hidden', 'true');
+	gutter.textContent = Array.from({ length: lines }, (_, i) => i + 1).join('\n');
+	return gutter;
 }
 
 /** A copy label's own content while it reads "Copied!". */
@@ -511,6 +534,17 @@ export async function renderRichContent(options: RenderRichContentOptions): Prom
 				label.appendChild(name);
 			}
 			wrapper.appendChild(label);
+
+			// Dropped before it is drawn again, so a block enriched twice (a theme
+			// change re-runs the whole article) never carries two gutters, and a
+			// toggle turned off takes the first one away.
+			preEl.querySelectorAll('.code-gutter').forEach((g) => g.remove());
+			if (options.lineNumbers) {
+				preEl.classList.add('has-code-gutter');
+				preEl.appendChild(lineNumberGutter(doc, codeContent));
+			} else {
+				preEl.classList.remove('has-code-gutter');
+			}
 		}
 	}
 

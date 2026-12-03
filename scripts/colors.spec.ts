@@ -1,0 +1,311 @@
+import assert from 'node:assert/strict';
+import { flushSync } from 'svelte';
+import { afterEach, describe, onTestFinished, test, vi } from 'vitest';
+
+import { COLOR_VARS, followColors, type ColorSettings } from '../src/lib/utils/colorsEffect.svelte.js';
+import { patchHost } from '../src/lib/utils/previewPatch.js';
+import { renderRichContent } from '../src/lib/utils/richContent.js';
+import { clearVscodeTheme, parseAndApplyVscodeTheme } from '../src/lib/utils/theme.js';
+import { runeEffect } from './runeEffect.svelte.js';
+import { runeProps } from './runeProps.svelte.js';
+import { readSource } from './sourceTree.js';
+
+// The theme import defines a Monaco theme; only its two calls matter here.
+vi.mock('monaco-editor', () => ({ editor: { setTheme: vi.fn(), defineTheme: vi.fn() } }));
+
+const rootStyle = () => document.documentElement.style;
+
+afterEach(() => {
+	clearVscodeTheme();
+	for (const name of COLOR_VARS) rootStyle().removeProperty(name);
+});
+
+describe('imported VS Code theme', () => {
+	async function importedRootRule(colors: Record<string, string>): Promise<string> {
+		await parseAndApplyVscodeTheme(JSON.stringify({ type: 'dark', colors }), 'Test');
+		return document.getElementById('vscode-theme-style')!.textContent!;
+	}
+
+	// #1055, #1128: the preview's selection, blockquote and line-number colours
+	// come from the theme the way its other colours do.
+	test('maps the selection, blockquote and line number keys to the preview variables', async () => {
+		const rule = await importedRootRule({
+			'editor.selectionBackground': '#ff000055',
+			'textBlockQuote.background': '#00ff0022',
+			'textBlockQuote.border': 'rgb(1, 2, 3)',
+			'editorLineNumber.foreground': '#123456',
+		});
+		assert.match(rule, /--md-selection: #ff000055;/);
+		assert.match(rule, /--md-quote-bg: #00ff0022;/);
+		assert.match(rule, /--md-quote-border: rgb\(1, 2, 3\);/);
+		assert.match(rule, /--md-code-line-number: #123456;/);
+	});
+
+	test('leaves the variables out when the theme does not set them, so the stylesheet default applies', async () => {
+		const rule = await importedRootRule({ 'editor.background': '#101010' });
+		for (const name of ['--md-selection', '--md-quote-bg', '--md-quote-border', '--md-code-line-number']) {
+			assert.ok(!rule.includes(name), `${name} must not be defined`);
+		}
+	});
+
+	test('drops a value that is not a plain colour', async () => {
+		const rule = await importedRootRule({ 'textBlockQuote.background': 'red; } body { display: none' });
+		assert.ok(!rule.includes('--md-quote-bg'));
+	});
+});
+
+describe('colour settings effect', () => {
+	function harness(initial: Partial<ColorSettings> = {}) {
+		const state = runeProps<ColorSettings>({
+			selection: '',
+			quoteBackground: '',
+			quoteBorder: '',
+			codeLineNumber: '',
+			coloredHeadings: false,
+			headings: ['#E36C0A', '#D99A00', '#9AA11A', '#6FB07A', '#4FA3A5', '#C16A92'],
+			...initial,
+		});
+		const dispose = runeEffect(() => followColors(() => state));
+		onTestFinished(dispose);
+		flushSync();
+		return state;
+	}
+
+	test('writes an override onto the root and removes it again when it is cleared', () => {
+		const state = harness();
+		assert.equal(rootStyle().getPropertyValue('--md-selection'), '');
+
+		state.selection = '#336699';
+		state.quoteBackground = '#eeeeee';
+		state.quoteBorder = '#aa0000';
+		state.codeLineNumber = '#777777';
+		flushSync();
+		assert.equal(rootStyle().getPropertyValue('--md-selection'), '#336699');
+		assert.equal(rootStyle().getPropertyValue('--md-quote-bg'), '#eeeeee');
+		assert.equal(rootStyle().getPropertyValue('--md-quote-border'), '#aa0000');
+		assert.equal(rootStyle().getPropertyValue('--md-code-line-number'), '#777777');
+
+		state.selection = '';
+		state.quoteBackground = '';
+		flushSync();
+		assert.equal(rootStyle().getPropertyValue('--md-selection'), '');
+		assert.equal(rootStyle().getPropertyValue('--md-quote-bg'), '');
+		assert.equal(rootStyle().getPropertyValue('--md-quote-border'), '#aa0000');
+	});
+
+	test('does not write a value that is not a plain colour', () => {
+		harness({ selection: 'red; } body { display: none', quoteBorder: 'url(https://example.com/x)' });
+		assert.equal(rootStyle().getPropertyValue('--md-selection'), '');
+		assert.equal(rootStyle().getPropertyValue('--md-quote-border'), '');
+	});
+
+	// #171: with the toggle off the headings keep the theme's colour.
+	test('writes the heading colours only while Colored headings is on', () => {
+		const state = harness();
+		for (let level = 1; level <= 6; level++) assert.equal(rootStyle().getPropertyValue(`--md-h${level}`), '');
+
+		state.coloredHeadings = true;
+		flushSync();
+		assert.equal(rootStyle().getPropertyValue('--md-h1'), '#E36C0A');
+		assert.equal(rootStyle().getPropertyValue('--md-h6'), '#C16A92');
+
+		state.headings = ['#111111', '', '#333333', '#444444', '#555555', '#666666'];
+		flushSync();
+		assert.equal(rootStyle().getPropertyValue('--md-h1'), '#111111');
+		assert.equal(rootStyle().getPropertyValue('--md-h2'), '', 'an empty heading colour follows the theme');
+
+		state.coloredHeadings = false;
+		flushSync();
+		for (let level = 1; level <= 6; level++) assert.equal(rootStyle().getPropertyValue(`--md-h${level}`), '');
+	});
+
+	test('an override outranks the imported theme', async () => {
+		// The theme's own rule is a stylesheet rule on `:root[data-theme="vscode"]`;
+		// the override is an inline declaration on the same element.
+		await parseAndApplyVscodeTheme(JSON.stringify({ type: 'dark', colors: { 'editor.selectionBackground': '#ff000055' } }), 'Test');
+		harness({ selection: '#00ff00' });
+		assert.equal(rootStyle().getPropertyValue('--md-selection'), '#00ff00');
+	});
+});
+
+describe('stylesheet', () => {
+	/** The app's real stylesheet, parsed by the DOM into rules. */
+	function rules(): CSSStyleRule[] {
+		const style = document.createElement('style');
+		style.textContent = readSource('src/styles.css');
+		document.head.appendChild(style);
+		onTestFinished(() => style.remove());
+		return [...style.sheet!.cssRules].filter((rule): rule is CSSStyleRule => rule instanceof CSSStyleRule);
+	}
+	const declared = (selector: string, property: string) =>
+		rules()
+			.filter((rule) => rule.selectorText === selector)
+			.map((rule) => rule.style.getPropertyValue(property))
+			.join(' ');
+
+	// #1055: it was a fixed blue that looked wrong on warm themes.
+	test('the preview selection colour is the variable, with an accent-derived default', () => {
+		const value = declared('::selection', 'background-color');
+		assert.match(value, /var\(--md-selection, color-mix\(.*--color-accent-fg/);
+	});
+
+	test('the blockquote background and border read their variables and default to the old look', () => {
+		assert.match(declared('.markdown-body blockquote', 'background-color'), /var\(--md-quote-bg, transparent\)/);
+		assert.match(declared('.markdown-body blockquote', 'border-left'), /var\(--md-quote-border, var\(--color-border-default\)\)/);
+	});
+
+	test('each heading level reads its own colour variable before the theme heading colour', () => {
+		for (let level = 1; level <= 6; level++) {
+			assert.match(declared(`.markdown-body h${level}`, 'color'), new RegExp(`var\\(--md-h${level}, var\\(--md-heading`));
+		}
+	});
+});
+
+describe('code block line numbers', () => {
+	const libraries = {
+		hljs: { getLanguage: () => null },
+		katex: null,
+		renderMathInElement: null,
+		mermaid: { initialize() {}, render: async () => ({ svg: '<svg></svg>' }) },
+	};
+	const CODE = 'const a = 1;\nconst b = 2;\nconst c = 3;\n';
+
+	function article(): HTMLElement {
+		const root = document.createElement('div');
+		root.innerHTML = `<pre><code class="language-js">${CODE}</code></pre><pre><code>one\ntwo</code></pre>`;
+		document.body.replaceChildren(root);
+		return root;
+	}
+	const enrich = (root: HTMLElement, lineNumbers: boolean, onCopyCode?: (code: string) => void) =>
+		renderRichContent({ roots: [root], libraries: libraries as never, mermaidTheme: 'default', lineNumbers, onCopyCode });
+	const gutters = (root: HTMLElement) => [...root.querySelectorAll<HTMLElement>('.code-gutter')];
+
+	test('adds a hidden, unselectable gutter that numbers the lines without the trailing newline', async () => {
+		const root = article();
+		await enrich(root, true);
+		const [first, second] = gutters(root);
+		assert.equal(first.textContent, '1\n2\n3');
+		assert.equal(second.textContent, '1\n2');
+		assert.equal(first.getAttribute('aria-hidden'), 'true');
+		assert.ok(first.closest('pre')!.classList.contains('has-code-gutter'));
+	});
+
+	test('the copy button and the code text carry no numbers', async () => {
+		const root = article();
+		const copied: string[] = [];
+		await enrich(root, true, (code) => void copied.push(code));
+		root.querySelector<HTMLElement>('.lang-label')!.click();
+		assert.deepEqual(copied, [CODE]);
+		assert.equal(root.querySelector('code')!.textContent, CODE);
+	});
+
+	test('enriching the same blocks again does not add a second gutter', async () => {
+		const root = article();
+		await enrich(root, true);
+		await enrich(root, true);
+		assert.equal(gutters(root).length, 2);
+		assert.equal(root.querySelectorAll('.lang-label').length, 2);
+	});
+
+	test('a gutter survives the block patch exactly once per block', async () => {
+		const host = document.createElement('div');
+		document.body.replaceChildren(host);
+		const block = (text: string, line: number) => `<pre data-sourcepos="${line}:1-${line + 2}:3"><code>${text}</code></pre>`;
+		const tab = () => ({ filePath: '/a.md', foldOverrides: new Set<string>() });
+		const html = (tail: string) => [block('a\nb', 1), block(tail, 5)].join('\0\n');
+
+		let patch = patchHost(host, html('x'), tab, () => {});
+		await renderRichContent({ roots: patch.inserted, libraries: libraries as never, mermaidTheme: 'default', lineNumbers: true });
+		assert.equal(gutters(host).length, 2);
+
+		// Only the second block changed; the first keeps its gutter and gets no second one.
+		patch = patchHost(host, html('x\ny\nz'), tab, () => {});
+		await renderRichContent({ roots: patch.inserted, libraries: libraries as never, mermaidTheme: 'default', lineNumbers: true });
+		const all = gutters(host);
+		assert.equal(all.length, 2);
+		assert.deepEqual(all.map((g) => g.textContent), ['1\n2', '1\n2\n3']);
+	});
+
+	test('with the toggle off no gutter is drawn, and turning it off removes the ones that were', async () => {
+		const root = article();
+		await enrich(root, false);
+		assert.equal(gutters(root).length, 0);
+		assert.equal(root.querySelectorAll('.has-code-gutter').length, 0);
+
+		await enrich(root, true);
+		assert.equal(gutters(root).length, 2);
+		await enrich(root, false);
+		assert.equal(gutters(root).length, 0);
+		assert.equal(root.querySelectorAll('.has-code-gutter').length, 0);
+	});
+
+	test('an enrichment that does not ask for numbers, like the exports, draws none', async () => {
+		const root = article();
+		await renderRichContent({ roots: [root], libraries: libraries as never, mermaidTheme: 'default' });
+		assert.equal(gutters(root).length, 0);
+	});
+});
+
+describe('Colors settings page', async () => {
+	const { mount, unmount, tick } = await import('svelte');
+	const { default: Settings } = await import('../src/lib/components/Settings.svelte');
+	const { settings } = await import('../src/lib/stores/settings.svelte.js');
+
+	test('is a category after Appearance, its rows are searchable, and a colour can be set and cleared', async () => {
+		const previousBridge = (window as any).__TAURI_INTERNALS__;
+		const previousScroll = Element.prototype.scrollIntoView;
+		Element.prototype.scrollIntoView = function () {};
+		(window as any).__TAURI_INTERNALS__ = {
+			invoke: async (cmd: string) => cmd === 'get_system_fonts' || cmd === 'get_saved_vscode_themes' ? [] : cmd === 'plugin:app|version' ? '1.0' : 'macos',
+			transformCallback: () => 0,
+		};
+		const previousLanguage = settings.language;
+		settings.setLanguage('en');
+		const target = document.body.appendChild(document.createElement('div'));
+		const app = mount(Settings, { target, props: { show: true, onclose() {} }, intro: false });
+		onTestFinished(() => {
+			unmount(app);
+			target.remove();
+			settings.resetColors();
+			settings.setLanguage(previousLanguage);
+			Element.prototype.scrollIntoView = previousScroll;
+			(window as any).__TAURI_INTERNALS__ = previousBridge;
+		});
+		flushSync();
+		await new Promise((resolve) => setTimeout(resolve, 60));
+
+		const nav = [...target.querySelectorAll<HTMLButtonElement>('.nav-item')].map((button) => button.textContent!.trim());
+		assert.equal(nav[nav.indexOf('Appearance') + 1], 'Colors');
+
+		const search = target.querySelector<HTMLInputElement>('input[aria-label="Search settings"]')!;
+		search.value = 'blockquote background';
+		search.dispatchEvent(new Event('input', { bubbles: true }));
+		flushSync();
+		const result = [...target.querySelectorAll<HTMLButtonElement>('.search-result')].find((button) => button.textContent?.includes('Blockquote background'));
+		assert.ok(result, 'the row is found by search');
+		result.click();
+		await tick();
+		flushSync();
+
+		const picker = target.querySelector<HTMLInputElement>('#colors-quote-background')!;
+		picker.value = '#112233';
+		picker.dispatchEvent(new Event('input', { bubbles: true }));
+		flushSync();
+		assert.equal(settings.previewQuoteBackground, '#112233');
+
+		const follow = picker.parentElement!.querySelector<HTMLButtonElement>('button')!;
+		assert.equal(follow.textContent!.trim(), 'Follow theme');
+		follow.click();
+		flushSync();
+		assert.equal(settings.previewQuoteBackground, '');
+
+		settings.coloredHeadings = true;
+		settings.headingColor3 = '#abcdef';
+		const reset = [...target.querySelectorAll<HTMLButtonElement>('.reset-text-btn')].find((button) => button.textContent?.trim() === 'Reset colors')!;
+		flushSync();
+		reset.click();
+		flushSync();
+		assert.equal(settings.coloredHeadings, false);
+		assert.equal(settings.headingColor3, '#9AA11A');
+	});
+});
