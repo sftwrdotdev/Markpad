@@ -321,8 +321,9 @@ export function viewerCommandFor(e: KeyStroke, context: KeyContext): ViewerComma
 	// keybinding fires — which is why focus is a condition here rather than a
 	// branch inside the command.
 	if (mod && key === 'f' && !context.editorHasFocus) return 'find';
-	// By key position: Shift is not involved, and `-` and `=` are where every
-	// layout's zoom chords already look for them.
+	// By key position, the US `-` and `=` keys, so the pair sits side by side on
+	// every layout. Zoom reads the typed character instead, so on a layout
+	// that moves `-` or `=` the two chords may land on different keys.
 	if (modAlt && code === 'Minus') return 'fold-all';
 	if (modAlt && code === 'Equal') return 'unfold-all';
 
