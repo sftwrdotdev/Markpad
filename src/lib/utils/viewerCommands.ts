@@ -36,6 +36,7 @@ export type ViewerCommandHost = {
 	exportAsPdf(): unknown;
 	openFileLocation(): unknown;
 	triggerFindAction(): void;
+	setAllFolds(collapsed: boolean): void;
 };
 
 /**
@@ -84,5 +85,7 @@ export function viewerCommandTable(host: ViewerCommandHost): Record<ViewerComman
 		'export-pdf': () => void host.exportAsPdf(),
 		'reveal-file': () => void host.openFileLocation(),
 		find: () => host.triggerFindAction(),
+		'fold-all': () => host.setAllFolds(true),
+		'unfold-all': () => host.setAllFolds(false),
 	};
 }

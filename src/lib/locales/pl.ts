@@ -232,6 +232,8 @@ export default {
         lowercase: 'Zamień na małe litery',
         titleCase: 'Wielka litera na początku każdego słowa',
         insertTable: 'Wstaw tabelę',
+        foldAll: 'Zwiń wszystko',
+        unfoldAll: 'Rozwiń wszystko',
         insertTableRow: 'Wstaw wiersz poniżej',
         deleteTableRow: 'Usuń wiersz',
         insertTableColumn: 'Wstaw kolumnę z prawej',

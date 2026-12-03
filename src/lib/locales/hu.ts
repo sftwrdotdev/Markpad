@@ -232,6 +232,8 @@ export default {
         lowercase: 'Kisbetűssé alakítás',
         titleCase: 'Minden szó nagy kezdőbetűvel',
         insertTable: 'Táblázat beszúrása',
+        foldAll: 'Az összes összecsukása',
+        unfoldAll: 'Az összes kibontása',
         insertTableRow: 'Sor beszúrása alá',
         deleteTableRow: 'Sor törlése',
         insertTableColumn: 'Oszlop beszúrása jobbra',

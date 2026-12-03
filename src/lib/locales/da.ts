@@ -232,6 +232,8 @@ export default {
         lowercase: 'Skift til små bogstaver',
         titleCase: 'Stort begyndelsesbogstav i hvert ord',
         insertTable: 'Indsæt tabel',
+        foldAll: 'Fold alle sammen',
+        unfoldAll: 'Fold alle ud',
         insertTableRow: 'Indsæt række nedenfor',
         deleteTableRow: 'Slet række',
         insertTableColumn: 'Indsæt kolonne til højre',

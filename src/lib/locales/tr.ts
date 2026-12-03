@@ -232,6 +232,8 @@ export default {
         lowercase: 'Küçük harfe dönüştür',
         titleCase: 'Her sözcüğün ilk harfini büyüt',
         insertTable: 'Tablo Ekle',
+        foldAll: 'Tümünü Daralt',
+        unfoldAll: 'Tümünü Genişlet',
         insertTableRow: 'Aşağıya satır ekle',
         deleteTableRow: 'Satırı sil',
         insertTableColumn: 'Sağa sütun ekle',

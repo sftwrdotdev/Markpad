@@ -4,7 +4,7 @@ import { isSameFilePath } from './pathIdentity.js';
 
 export interface PreviewClickDeps {
 	hideTooltip(): void;
-	toggleFold(target: HTMLElement): boolean;
+	toggleFold(target: HTMLElement, recursive: boolean): boolean;
 	scrollToAnchor(id: string): Promise<unknown>;
 	opensInNewTab(e: MouseEvent): boolean;
 	openInNewTab(target: MarkdownLinkTarget): Promise<void>;
@@ -30,7 +30,7 @@ export async function handlePreviewClick(e: MouseEvent, deps: PreviewClickDeps) 
 	// bar. One branch for both, because they are one feature — the callout's
 	// own branch used to toggle the classes and stop there, so a folded
 	// callout re-opened on the next render while a folded heading did not.
-	if (deps.toggleFold(target)) {
+	if (deps.toggleFold(target, e.altKey)) {
 		if (e.detail > 1) e.preventDefault(); // prevent double-click selection
 		e.stopPropagation();
 		return;

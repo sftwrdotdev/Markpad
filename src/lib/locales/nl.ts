@@ -232,6 +232,8 @@ export default {
         lowercase: 'Omzetten naar kleine letters',
         titleCase: 'Elk woord met een hoofdletter beginnen',
         insertTable: 'Tabel invoegen',
+        foldAll: 'Alles samenvouwen',
+        unfoldAll: 'Alles uitvouwen',
         insertTableRow: 'Rij eronder invoegen',
         deleteTableRow: 'Rij verwijderen',
         insertTableColumn: 'Kolom rechts invoegen',

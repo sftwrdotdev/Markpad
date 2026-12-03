@@ -444,6 +444,16 @@ export const SHORTCUTS: readonly ShortcutEntry[] = [
 		group: 'view',
 		documentCommands: ['preview-width-wider'],
 	},
+	{
+		id: 'view-fold-all',
+		labelKey: 'menu.foldAll',
+		// Next to the zoom chords: Alt turns "smaller" and "larger" into
+		// "fold" and "unfold". Alt-click on a fold control folds recursively.
+		chords: ['Mod+Alt+-'],
+		group: 'view',
+		documentCommands: ['fold-all'],
+	},
+	{ id: 'view-unfold-all', labelKey: 'menu.unfoldAll', chords: ['Mod+Alt+='], group: 'view', documentCommands: ['unfold-all'] },
 	{ id: 'view-zoom-in', labelKey: 'menu.zoomIn', chords: ['Mod+='], group: 'view', documentCommands: ['zoom-in'] },
 	{ id: 'view-zoom-out', labelKey: 'menu.zoomOut', chords: ['Mod+-'], group: 'view', documentCommands: ['zoom-out'] },
 	{ id: 'view-zoom-reset', labelKey: 'menu.resetZoom', chords: ['Mod+0'], group: 'view', documentCommands: ['zoom-reset'] },

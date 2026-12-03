@@ -232,6 +232,8 @@ export default {
         lowercase: 'Convertir en minuscules',
         titleCase: 'Mettre une majuscule à chaque mot',
         insertTable: 'Insérer un tableau',
+        foldAll: 'Tout replier',
+        unfoldAll: 'Tout déplier',
         insertTableRow: 'Insérer une ligne en dessous',
         deleteTableRow: 'Supprimer la ligne',
         insertTableColumn: 'Insérer une colonne à droite',

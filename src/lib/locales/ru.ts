@@ -232,6 +232,8 @@ export default {
         lowercase: 'Преобразовать в нижний регистр',
         titleCase: 'Каждое слово с заглавной буквы',
         insertTable: 'Вставить таблицу',
+        foldAll: 'Свернуть всё',
+        unfoldAll: 'Развернуть всё',
         insertTableRow: 'Вставить строку ниже',
         deleteTableRow: 'Удалить строку',
         insertTableColumn: 'Вставить столбец справа',

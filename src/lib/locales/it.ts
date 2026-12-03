@@ -232,6 +232,8 @@ export default {
         lowercase: 'Converti in minuscolo',
         titleCase: 'Iniziale maiuscola per ogni parola',
         insertTable: 'Inserisci tabella',
+        foldAll: 'Comprimi tutto',
+        unfoldAll: 'Espandi tutto',
         insertTableRow: 'Inserisci riga sotto',
         deleteTableRow: 'Elimina riga',
         insertTableColumn: 'Inserisci colonna a destra',

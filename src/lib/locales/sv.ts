@@ -232,6 +232,8 @@ export default {
         lowercase: 'Omvandla till gemener',
         titleCase: 'Stor begynnelsebokstav i varje ord',
         insertTable: 'Infoga tabell',
+        foldAll: 'Fäll ihop alla',
+        unfoldAll: 'Fäll ut alla',
         insertTableRow: 'Infoga rad nedanför',
         deleteTableRow: 'Ta bort rad',
         insertTableColumn: 'Infoga kolumn till höger',

@@ -232,6 +232,8 @@ export default {
         lowercase: 'Zmeniť na malé písmená',
         titleCase: 'Veľké začiatočné písmeno každého slova',
         insertTable: 'Vložiť tabuľku',
+        foldAll: 'Zbaliť všetko',
+        unfoldAll: 'Rozbaliť všetko',
         insertTableRow: 'Vložiť riadok nižšie',
         deleteTableRow: 'Odstrániť riadok',
         insertTableColumn: 'Vložiť stĺpec vpravo',

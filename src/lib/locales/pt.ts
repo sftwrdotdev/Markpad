@@ -232,6 +232,8 @@ export default {
         lowercase: 'Converter para minúsculas',
         titleCase: 'Pôr a inicial de cada palavra em maiúscula',
         insertTable: 'Inserir tabela',
+        foldAll: 'Recolher tudo',
+        unfoldAll: 'Expandir tudo',
         insertTableRow: 'Inserir linha abaixo',
         deleteTableRow: 'Eliminar linha',
         insertTableColumn: 'Inserir coluna à direita',

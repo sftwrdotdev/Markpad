@@ -55,8 +55,10 @@ import { stampImageGeneration } from './utils/markdown.js';
 import { refreshesPreviewCache } from './utils/previewRefresh.js';
 import {
 	revealFold,
+	setAllFolds,
 	toggleFold,
 	toggleFoldFromClick,
+	toggleFoldRecursive,
 	type FoldHost,
 } from './utils/foldState.js';
 import { dropPaneFor, dropZoneLabel, handleDrop } from './utils/fileDrop.js';
@@ -1559,7 +1561,7 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 		if (handleInlineCodeCopyClick(e, (text) => commands.clipboardWriteText(text))) return;
 		return handlePreviewClick(e, {
 			hideTooltip: () => { tooltip.show = false; },
-			toggleFold: (target) => toggleFoldFromClick(foldHost, target),
+			toggleFold: (target, recursive) => toggleFoldFromClick(foldHost, target, recursive),
 			scrollToAnchor: (id) => scrollToAnchorWhenReady(id),
 			opensInNewTab: (event) => opensInNewTab(settings.osType, event, settings.linksOpenInNewTab),
 			openInNewTab: openMarkdownTargetInNewTab,
@@ -2276,6 +2278,7 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 		exportAsPdf,
 		openFileLocation,
 		triggerFindAction,
+		setAllFolds: (collapsed) => setAllFolds(foldHost, collapsed),
 	});
 
 	function runViewerCommand(command: ViewerCommand) {
@@ -3153,7 +3156,7 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 										previewRevision={previewPatch.revision}
 										onBeforeJump={pushScrollHistory} 
 										{foldOverrides} 
-										ontoggleFold={(key: string) => toggleFold(foldHost, key)} 
+										ontoggleFold={(key: string, recursive: boolean) => (recursive ? toggleFoldRecursive : toggleFold)(foldHost, key)} 
 										oncopyref={(text: string, slug: string) => copyHeadingReference(text, slug)}
 										onjump={(id: string, text: string, sourceLine: RendererLine | null) => {
 											// A floating outline that is covering the text has done its
