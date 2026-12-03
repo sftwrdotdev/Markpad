@@ -21,7 +21,9 @@
 	import { updateStore } from '../stores/update.svelte.js';
 	import { fade, scale, fly } from 'svelte/transition';
 	import { t, getSupportedLanguages } from '../utils/i18n.js';
-	import { shortcutSections } from '../utils/shortcuts.js';
+	import { chordOwner, SHORTCUTS, shortcutSections } from '../utils/shortcuts.js';
+	import { chordOfKeystroke, normalizeChord } from '../utils/chords.js';
+	import { shortcutRecording } from '../stores/shortcutRecording.svelte.js';
 	import { platformOf } from '../utils/platform.js';
 	import {
 		SETTINGS_PANES,
@@ -42,6 +44,72 @@
 		onSetTheme,
 		onclose,
 	} = $props<{ show?: boolean; theme?: ThemeSetting; onSetTheme?: (t: ThemeSetting) => void; onclose: () => void }>();
+
+	/*
+	 * Recording a shortcut: click a row's chord, or clear it with ×, and the
+	 * next chord pressed becomes the row's. Esc or clicking away cancels. A
+	 * chord another row already answers is refused with that row's name.
+	 */
+	let recordingId = $state<string | null>(null);
+	let recordingConflict = $state<string | null>(null);
+
+	function startRecording(id: string) {
+		recordingId = id;
+		recordingConflict = null;
+		shortcutRecording.active = true;
+		void tick().then(() => document.querySelector<HTMLElement>(`[data-record-shortcut="${id}"]`)?.focus());
+	}
+
+	function stopRecording() {
+		recordingId = null;
+		recordingConflict = null;
+		shortcutRecording.active = false;
+	}
+
+	function clearAndRecord(id: string) {
+		settings.setShortcut(id, []);
+		startRecording(id);
+	}
+
+	function handleRecordKey(e: KeyboardEvent) {
+		const id = recordingId;
+		if (!id) return;
+		// The keystroke is the recorder's: no menu, no command, no Esc-to-close.
+		e.preventDefault();
+		e.stopImmediatePropagation();
+		if (e.key === 'Escape' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) {
+			stopRecording();
+			return;
+		}
+		const platform = platformOf(settings.osType);
+		const chord = chordOfKeystroke(e, platform);
+		// A modifier on its own, or a key that cannot be a shortcut: keep waiting.
+		if (!chord) return;
+		const owner = chordOwner(chord, id, platform);
+		if (owner) {
+			const label = (platform === 'macos' && owner.macosLabelKey) || owner.labelKey;
+			recordingConflict = t('settings.shortcutConflict', settings.language).replace('{{name}}', t(label, settings.language));
+			return;
+		}
+		const entry = SHORTCUTS.find((row) => row.id === id);
+		// Recording a row's own single default is the same as resetting it.
+		if (entry?.chords.length === 1 && normalizeChord(entry.chords[0], platform) === chord) settings.resetShortcut(id);
+		else settings.setShortcut(id, [chord]);
+		stopRecording();
+	}
+
+	$effect(() => {
+		if (!recordingId) return;
+		// Capture on the window, so the keystroke is ours before the document
+		// keymap, Monaco or the dialog's own Esc handler sees it.
+		window.addEventListener('keydown', handleRecordKey, true);
+		return () => window.removeEventListener('keydown', handleRecordKey, true);
+	});
+
+	// Closing Settings mid-recording must give the keyboard back.
+	$effect(() => () => {
+		if (shortcutRecording.active) shortcutRecording.active = false;
+	});
 
 	let activeCategory = $state<'editor' | 'preview' | 'appearance' | 'toolbars' | 'files' | 'shortcuts'>('editor');
 	let highlightMenuOpen = $state(false);
@@ -1290,28 +1358,72 @@
 					</div>
 					{:else if activeCategory === 'shortcuts'}
 					<!--
-						Read-only, on purpose. Remapping needs conflict detection,
-						persistence, reset-to-default and chord capture inside a webview, and
-						it is a product-direction call; this pane is the part of the value
-						that needs none of them.
+						A row the user can rebind records the next chord pressed; the rest
+						(contextual keys, Monaco's own Undo/Redo and Cut/Paste, Quit) stay
+						as they are.
 
-						Every chord below comes from `shortcuts.ts`, and
+						Every default chord below comes from `shortcuts.ts`, and
 						`scripts/shortcuts.test.ts` fires each one at the real
 						handlers — so this list cannot drift away from what the keys do.
 					-->
-					{#each shortcutSections(platformOf(settings.osType)) as section (section.group)}
+					{#each shortcutSections(platformOf(settings.osType)) as section, sectionIndex (section.group)}
 						<div class="settings-group shortcut-group">
 							<div class="settings-group-header">
 								<h2>{t(section.labelKey, settings.language)}</h2>
+								{#if sectionIndex === 0 && Object.keys(settings.shortcutOverrides).length > 0}
+									<button class="reset-text-btn" onclick={() => { stopRecording(); settings.resetAllShortcuts(); }}>
+										{t('settings.shortcutResetAll', settings.language)}
+									</button>
+								{/if}
 							</div>
 
 							{#each section.entries as entry (entry.id)}
 								<div class="shortcut-row" data-search-target={`shortcut-${section.group}-${entry.id}`} tabindex="-1">
-									<span class="shortcut-name">{t(entry.labelKey, settings.language)}{#if entry.hintKey}<span class="toolbar-tool-hint">{t(entry.hintKey, settings.language)}</span>{/if}</span>
+									<span class="shortcut-name">
+										{t(entry.labelKey, settings.language)}{#if entry.hintKey}<span class="toolbar-tool-hint">{t(entry.hintKey, settings.language)}</span>{/if}
+										{#if recordingId === entry.id && recordingConflict}<span class="shortcut-conflict" role="alert">{recordingConflict}</span>{/if}
+									</span>
 									<span class="shortcut-keys">
-										{#each entry.chords as chord (chord)}
-											<kbd>{chord}</kbd>
-										{/each}
+										{#if entry.rebindable}
+											<button
+												type="button"
+												class="shortcut-record"
+												class:recording={recordingId === entry.id}
+												data-record-shortcut={entry.id}
+												title={t('settings.shortcutChange', settings.language)}
+												onclick={() => startRecording(entry.id)}
+												onblur={() => { if (recordingId === entry.id) stopRecording(); }}>
+												{#if recordingId === entry.id}
+													<span class="shortcut-prompt">{t('settings.shortcutRecording', settings.language)}</span>
+												{:else if entry.chords.length === 0}
+													<span class="shortcut-none">{t('settings.shortcutNone', settings.language)}</span>
+												{:else}
+													{#each entry.chords as chord (chord)}
+														<kbd>{chord}</kbd>
+													{/each}
+												{/if}
+											</button>
+											{#if entry.chords.length > 0 && recordingId !== entry.id}
+												<button
+													type="button"
+													class="shortcut-icon"
+													aria-label={t('settings.shortcutClear', settings.language)}
+													title={t('settings.shortcutClear', settings.language)}
+													onclick={() => clearAndRecord(entry.id)}>×</button>
+											{/if}
+											{#if entry.changed && recordingId !== entry.id}
+												<button
+													type="button"
+													class="shortcut-icon"
+													aria-label={t('settings.shortcutReset', settings.language)}
+													title={t('settings.shortcutReset', settings.language)}
+													onclick={() => settings.resetShortcut(entry.id)}>↺</button>
+											{/if}
+										{:else}
+											{#each entry.chords as chord (chord)}
+												<kbd>{chord}</kbd>
+											{/each}
+										{/if}
 									</span>
 								</div>
 							{/each}
@@ -1700,7 +1812,7 @@
 		border-top: 1px solid var(--color-border-muted);
 	}
 
-	/* Read-only shortcut rows: a command on the left, its chord(s) on the right. */
+	/* Shortcut rows: a command on the left, its chord(s) on the right. */
 	.shortcut-row {
 		display: flex;
 		align-items: center;
@@ -1719,6 +1831,65 @@
 		flex-wrap: wrap;
 		justify-content: flex-end;
 		gap: 6px;
+	}
+
+	.shortcut-keys {
+		align-items: center;
+	}
+
+	.shortcut-record {
+		display: inline-flex;
+		flex-wrap: wrap;
+		gap: 6px;
+		background: none;
+		border: 1px dashed transparent;
+		border-radius: 5px;
+		padding: 1px;
+		cursor: pointer;
+		color: inherit;
+	}
+
+	.shortcut-record:hover,
+	.shortcut-record:focus-visible {
+		border-color: var(--color-border-default);
+	}
+
+	.shortcut-record.recording {
+		border-color: var(--color-accent-fg);
+	}
+
+	.shortcut-prompt,
+	.shortcut-none {
+		font-size: 11px;
+		padding: 2px 6px;
+		color: var(--color-fg-muted);
+	}
+
+	.shortcut-prompt {
+		color: var(--color-accent-fg);
+	}
+
+	.shortcut-icon {
+		background: none;
+		border: none;
+		cursor: pointer;
+		color: var(--color-fg-muted);
+		font-size: 13px;
+		line-height: 1;
+		padding: 2px 4px;
+		border-radius: 4px;
+	}
+
+	.shortcut-icon:hover {
+		color: var(--color-fg-default);
+		background: var(--color-canvas-subtle);
+	}
+
+	.shortcut-conflict {
+		display: block;
+		font-size: 11px;
+		color: var(--color-danger-fg, #cf222e);
+		margin-top: 2px;
 	}
 
 	.shortcut-keys kbd {

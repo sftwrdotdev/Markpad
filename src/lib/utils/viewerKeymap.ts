@@ -1,4 +1,5 @@
 import type { OSType } from '../stores/settings.svelte.js';
+import { keystrokeForKeymap } from './shortcuts.js';
 
 /*
  * WHICH COMMAND a document-level keystroke means — the whole of it, and nothing
@@ -183,6 +184,14 @@ function arrowChordsBelongToField(target: EventTarget | null | undefined): boole
  */
 export function viewerCommandFor(e: KeyStroke, context: KeyContext): ViewerCommand | null {
 	if (context.mode !== 'app' || context.dialogOpen) return null;
+	// A chord the user recorded in Settings stands in for its row's default
+	// chord; a default the user took away answers nothing.
+	const stroke = keystrokeForKeymap(e, context.osType === 'unknown' ? 'windows' : context.osType);
+	if (!stroke) return null;
+	return builtinCommandFor(stroke === e ? e : { ...stroke, target: e.target }, context);
+}
+
+function builtinCommandFor(e: KeyStroke, context: KeyContext): ViewerCommand | null {
 
 	const cmdOrCtrl = e.ctrlKey || e.metaKey;
 	const key = e.key.toLowerCase();

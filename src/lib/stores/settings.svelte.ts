@@ -1,4 +1,5 @@
 import { commands } from '../bindings.js';
+import { setShortcutOverrideSource } from '../utils/shortcuts.js';
 import {
 	DEFAULT_EDITOR_TOOLBAR_ORDER,
 	applyEditorToolbarMove,
@@ -315,6 +316,21 @@ function parseStoredStringList(value: string | null): string[] | null {
 	}
 }
 
+/**
+ * The stored shortcut overrides with anything that is not a list of chord
+ * strings dropped, so a hand-edited or older settings file cannot put a
+ * non-string where the keymap expects a chord.
+ */
+export function normalizeShortcutOverrides(value: Record<string, unknown> | null | undefined): Record<string, string[]> {
+	const result: Record<string, string[]> = {};
+	for (const [id, chords] of Object.entries(value ?? {})) {
+		if (Array.isArray(chords) && chords.every((chord) => typeof chord === 'string' && chord.length > 0)) {
+			result[id] = [...chords];
+		}
+	}
+	return result;
+}
+
 function parseStoredRecord(value: string | null): Record<string, unknown> | null {
 	if (value === null) return null;
 	try {
@@ -629,6 +645,11 @@ export class SettingsStore {
 	showEditorToolbar = $state(true);
 	editorToolbarOrder = $state<string[]>([...DEFAULT_EDITOR_TOOLBAR_ORDER]);
 	editorToolbarHidden = $state<string[]>([]);
+	/**
+	 * Chords the user recorded in Settings → Shortcuts, by registry row id. A row
+	 * that is absent keeps its default chords; an empty list unbinds it.
+	 */
+	shortcutOverrides = $state<Record<string, string[]>>({});
 	titlebarToolbarOrder = $state<string[]>([...DEFAULT_TITLEBAR_TOOLBAR_ORDER]);
 	titlebarToolbarHidden = $state<string[]>([]);
 	titlebarToolbarPlacement = $state<Record<string, TitlebarToolbarPlacement>>({ ...DEFAULT_TITLEBAR_TOOLBAR_PLACEMENT });
@@ -798,6 +819,21 @@ export class SettingsStore {
 		const move = getEditorToolbarReorderMove(this.editorToolbarOrder, draggedId, targetId);
 		if (!move) return;
 		this.editorToolbarOrder = applyEditorToolbarMove(this.editorToolbarOrder, move);
+	}
+
+	/** Gives `id` these chords in place of its defaults; `[]` unbinds it. */
+	setShortcut(id: string, chords: string[]) {
+		this.shortcutOverrides = { ...this.shortcutOverrides, [id]: [...chords] };
+	}
+
+	/** Gives `id` its default chords back. */
+	resetShortcut(id: string) {
+		const { [id]: _removed, ...rest } = this.shortcutOverrides;
+		this.shortcutOverrides = rest;
+	}
+
+	resetAllShortcuts() {
+		this.shortcutOverrides = {};
 	}
 
 	resetEditorToolbar() {
@@ -1107,6 +1143,11 @@ export function createSettingsPersistence(): PersistedSetting<SettingsStore>[] {
 			load: (s, raw) => { s.editorToolbarHidden = normalizeEditorToolbarHidden(parseStoredStringList(raw)); },
 		},
 		{
+			key: 'shortcuts.overrides',
+			read: (s) => JSON.stringify(normalizeShortcutOverrides(s.shortcutOverrides)),
+			load: (s, raw) => { s.shortcutOverrides = normalizeShortcutOverrides(parseStoredRecord(raw)); },
+		},
+		{
 			key: 'titlebar.toolbarOrder',
 			read: (s) => JSON.stringify(normalizeTitlebarToolbarOrder(s.titlebarToolbarOrder)),
 			load: (s, raw) => { s.titlebarToolbarOrder = normalizeTitlebarToolbarOrder(parseStoredStringList(raw)); },
@@ -1241,3 +1282,6 @@ export function applySettings(store: SettingsStore, values: Record<string, unkno
 }
 
 export const settings = new SettingsStore();
+
+// Every reader of the shortcut registry sees the chords recorded here.
+setShortcutOverrideSource(() => settings.shortcutOverrides);
