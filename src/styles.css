@@ -1,5 +1,5 @@
 ::selection {
-	background-color: var(--md-selection, color-mix(in srgb, var(--color-accent-fg) 25%, transparent)) !important;
+	background-color: var(--md-selection, rgba(78, 179, 226, 0.2)) !important;
 	color: inherit !important;
 }
 

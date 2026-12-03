@@ -144,9 +144,9 @@ describe('stylesheet', () => {
 			.join(' ');
 
 	// #1055: it was a fixed blue that looked wrong on warm themes.
-	test('the preview selection colour is the variable, with an accent-derived default', () => {
+	test('the preview selection colour is the variable, with the old blue as its default', () => {
 		const value = declared('::selection', 'background-color');
-		assert.match(value, /var\(--md-selection, color-mix\(.*--color-accent-fg/);
+		assert.match(value, /var\(--md-selection, rgba\(78, 179, 226, 0.2\)\)/);
 	});
 
 	test('the blockquote background and border read their variables and default to the old look', () => {
