@@ -163,6 +163,7 @@ function mount({
 		theme: () => 'light',
 		zoomLevel,
 		readOnly: false,
+		clearTocButton: true,
 		sharedCursor,
 		oncursor: (line, column) => reports.push(`${line}:${column}`),
 		keyHandlers: {

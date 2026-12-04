@@ -35,7 +35,7 @@ import { createColdEnrichmentRestore } from './sessions/coldEnrichmentRestore.js
 	import { handleCopy as handlePreviewCopy } from './utils/previewCopy.js';
 	import { hasExportableDocument } from './utils/tabFileActions.js';
 	import { editorLanguageFor } from './utils/editorLanguage.js';
-	import { editorReadOnly } from './utils/editorOptions.js';
+	import { editorFoldingWidth, editorReadOnly } from './utils/editorOptions.js';
 	import { viewModeOf } from './utils/titlebarToolbar.js';
 	import { buildMenuModel, installAppMenu, type MenuAction } from './utils/appMenu.js';
 	import { shortcutRecording } from './stores/shortcutRecording.svelte.js';
@@ -116,7 +116,7 @@ import { tabManager, type Tab } from './stores/tabs.svelte.js';
 import { createTabMovers, createTransferOptions } from './sessions/windowTransfer.js';
 import { createPaneSlider, planPaneSlide, type PanesShown } from './utils/paneSlide.js';
 import { viewerCommandTable } from './utils/viewerCommands.js';
-import { dismissesToc, tocAutoCollapses } from './utils/tocOverlay.js';
+import { dismissesToc, editorClearsTocButton, tocAutoCollapses } from './utils/tocOverlay.js';
 import { exportContextFrom, previewAppearanceFrom, previewLayout } from './utils/previewLayout.js';
 import { splitRatioAfterDrag, splitRatioAfterKey } from './utils/splitPanes.js';
 import { dispatchViewerKey, type KeyContext, type ViewerCommand } from './utils/viewerKeymap.js';
@@ -404,6 +404,18 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 	});
 	let layout = $derived(previewLayout(settings, { isEditing, isSplit, viewerWidth, zoom: contentZoom }));
 	let isOverhanging = $derived(layout.isOverhanging);
+	let editorClearsToc = $derived(
+		isMarkdown &&
+			editorClearsTocButton({
+				isEditing,
+				isSplit,
+				tocSide: settings.tocSide,
+				splitEditorSide: settings.splitEditorSide,
+				showToc: settings.showToc,
+				pinnedToc: settings.pinnedToc,
+			}),
+	);
+	let editorFoldingPx = $derived(editorFoldingWidth(settings.editorFontSize * (settings.zoomLevel / 100)));
 
 	/**
 	 * Reaching past a floating outline to touch what it is covering is a request
@@ -2908,7 +2920,7 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 					class:toc-on-left={isMarkdown && settings.tocSide === 'left'}
 					class:toc-on-right={isMarkdown && settings.tocSide === 'right'}
 					class:toc-resizing={isTocResizing}
-					style="--toc-width: {settings.tocWidth}px; --pane-top-chrome: {paneTopChrome}px;">
+					style="--toc-width: {settings.tocWidth}px; --pane-top-chrome: {paneTopChrome}px; --editor-folding-width: {editorFoldingPx}px;">
 					<!-- Editor Pane -->
 					<div bind:this={editorPaneEl} class="pane editor-pane" style:flex={isSplit ? tabManager.activeTab.splitRatio : null}>
 						{#if hasEditorPane}
@@ -2940,6 +2952,7 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 								bind:this={editorPane}
 								value={tabManager.activeTab.rawContent}
 								readOnly={editorReadOnly(tabManager.activeTab)}
+								clearTocButton={editorClearsToc}
 								language={editorLanguage}
 								theme={settings.theme}
 								zoomLevel={settings.zoomLevel}
@@ -3977,12 +3990,20 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 		transition: box-shadow 0.3s ease, border-color 0.3s ease;
 	}
 
-	.layout-container.editing.has-pinned-toc.toc-on-left .editor-pane {
-		padding-left: 40px;
+	/*
+	 * The gap between a pinned outline and the editor's text is the preview's:
+	 * the same `clamp()` as `.markdown-body`'s `--gutter`. On the left the
+	 * folding chevrons already stand in it, so they are taken off. In split
+	 * view only the pane beside the outline gets it; the other side of the
+	 * editor is the divider.
+	 */
+	.layout-container.editing.has-pinned-toc.toc-on-left:not(.editor-on-right) .editor-pane {
+		padding-left: max(0px, clamp(24px, 5vw, 50px) - var(--editor-folding-width, 0px));
 	}
-	
-	.layout-container.editing.has-pinned-toc.toc-on-right .editor-pane {
-		padding-right: 40px;
+
+	.layout-container.editing.has-pinned-toc.toc-on-right:not(.split) .editor-pane,
+	.layout-container.editing.has-pinned-toc.toc-on-right.editor-on-right .editor-pane {
+		padding-right: clamp(24px, 5vw, 50px);
 	}
 
 	.toc-overlay-wrapper.on-right {

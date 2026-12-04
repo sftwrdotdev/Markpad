@@ -38,6 +38,7 @@ export type MountEditorDeps = {
 	theme: () => string;
 	zoomLevel: number;
 	readOnly: boolean;
+	clearTocButton: boolean;
 	sharedCursor: { line: number; column: number } | null;
 	oncursor: (line: BufferLine, column: number) => void;
 	keyHandlers: Record<EditorKeyHandler, () => unknown>;
@@ -63,6 +64,7 @@ export function mountEditor(deps: MountEditorDeps): () => void {
 		language,
 		zoomLevel,
 		readOnly,
+		clearTocButton,
 		sharedCursor,
 		oncursor,
 		keyHandlers,
@@ -125,7 +127,7 @@ export function mountEditor(deps: MountEditorDeps): () => void {
 		// pending sync are all placed before the update effect runs, and a
 		// font size changed under them afterwards keeps the pixel offset, not
 		// the line (#799).
-		...createdEditorOptions(settings, zoomLevel, readOnly),
+		...createdEditorOptions(settings, zoomLevel, readOnly, clearTocButton),
 	});
 	deps.setEditor(editor);
 

@@ -53,6 +53,28 @@ export function isTocOverPreview({ isEditing, isSplit, tocSide, splitEditorSide 
 	return !isEditing;
 }
 
+export interface TocButtonPlacement extends TocPlacement {
+	showToc: boolean;
+	pinnedToc: boolean;
+}
+
+/**
+ * Does the outline's toggle float over the editor's left edge, where the
+ * editor keeps a strip clear for it?
+ *
+ * Collapsed, the toggle sits on whatever pane holds the outline's edge.
+ * Expanded, it moves into the outline's header: pinned, that is a sidebar
+ * beside the editor and the strip would clear nothing; floating, the panel
+ * covers the text anyway, and keeping the strip stops the text shifting each
+ * time the panel opens. On the right the toggle is over the editor's right
+ * edge, which a strip on the left does nothing for.
+ */
+export function editorClearsTocButton(placement: TocButtonPlacement): boolean {
+	if (placement.tocSide !== 'left') return false;
+	if (placement.showToc && placement.pinnedToc) return false;
+	return !isTocOverPreview(placement);
+}
+
 /**
  * Does the outline sit ON TOP of what the reader is reading?
  *

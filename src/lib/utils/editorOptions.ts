@@ -14,9 +14,11 @@ import { fontFamilyValue } from "./fontFamily.js";
  *
  * So "off" collapses the column with a real `'off'` and puts a fixed
  * `TOC_BUTTON_CLEARANCE` back in this strip: the button is 28px wide at 8px
- * from the pane, and 42px is what five digits came to at the default 14px, so
- * the default layout is unchanged. The strip also grows with the chevron, and
- * only with it. `styles.css` keeps the chevron at the strip's right end,
+ * from the pane, and 42px is what five digits came to at the default 14px.
+ * The clearance is added only while the button floats over the editor's left
+ * edge (`editorClearsTocButton`). Anywhere else it would clear nothing and
+ * only push the text away from the outline. The strip also grows with the
+ * chevron, and only with it. `styles.css` keeps the chevron at the strip's right end,
  * against the text rather than under the button.
  *
  * Monaco adds 16px to this option itself while folding controls show, which
@@ -28,10 +30,24 @@ const MONACO_FOLDING_WIDTH = 16;
 const MONACO_DEFAULT_DECORATIONS_WIDTH = 10;
 const TYPEWRITER_SURROUNDING_LINES = 10_000;
 
-function lineDecorationsWidth(fontSize: number, lineNumbersOff: boolean): number {
+function foldingStrip(fontSize: number): number {
 	const chevron = Math.ceil(fontSize * 1.4) + 2;
-	const strip = Math.max(MONACO_DEFAULT_DECORATIONS_WIDTH, chevron - MONACO_FOLDING_WIDTH);
-	return lineNumbersOff ? strip + TOC_BUTTON_CLEARANCE : strip;
+	return Math.max(MONACO_DEFAULT_DECORATIONS_WIDTH, chevron - MONACO_FOLDING_WIDTH);
+}
+
+function lineDecorationsWidth(fontSize: number, lineNumbersOff: boolean, clearTocButton: boolean): number {
+	const strip = foldingStrip(fontSize);
+	return lineNumbersOff && clearTocButton ? strip + TOC_BUTTON_CLEARANCE : strip;
+}
+
+/**
+ * How far left of the text the folding chevrons reach, in pixels: the strip
+ * above plus the 16px Monaco adds for folding. The pinned outline's gap is
+ * measured against this, so the space from the outline to the text matches
+ * the preview's at any zoom.
+ */
+export function editorFoldingWidth(fontSize: number): number {
+	return foldingStrip(fontSize) + MONACO_FOLDING_WIDTH;
 }
 
 /**
@@ -56,6 +72,7 @@ export function editorOptionsFromSettings(
 	settings: EditorOptionSettings,
 	zoomPercent: number,
 	fontIsMonospace = true,
+	clearTocButton = true,
 ): MonacoEditor.IEditorOptions & MonacoEditor.IGlobalEditorOptions {
 	const fontSize = settings.editorFontSize * (zoomPercent / 100);
 	return {
@@ -68,7 +85,7 @@ export function editorOptionsFromSettings(
 		// on large files, so only a proportional font pays for it.
 		wrappingStrategy: fontIsMonospace ? "simple" : "advanced",
 		lineNumbers: settings.lineNumbers as "on" | "off" | "relative" | "interval",
-		lineDecorationsWidth: lineDecorationsWidth(fontSize, settings.lineNumbers === "off"),
+		lineDecorationsWidth: lineDecorationsWidth(fontSize, settings.lineNumbers === "off", clearTocButton),
 		// A Monaco string enum, not a flag. Any non-empty string is truthy, so
 		// a ternary on it can only ever produce "line" — which defeats both the
 		// line-highlight toggle and Zen mode, whose whole effect is 'none'.
@@ -119,6 +136,7 @@ export function createdEditorOptions(
 	settings: EditorOptionSettings,
 	zoomPercent: number,
 	readOnly: boolean,
+	clearTocButton = true,
 ): MonacoEditor.IStandaloneEditorConstructionOptions {
 	return {
 		dragAndDrop: true,
@@ -127,7 +145,7 @@ export function createdEditorOptions(
 		// `StandaloneTheme.semanticHighlighting` is hard-coded false, so the
 		// switch has to be explicit or the semantic tokens provider is never asked.
 		'semanticHighlighting.enabled': true,
-		...editorOptionsFromSettings(settings, zoomPercent),
+		...editorOptionsFromSettings(settings, zoomPercent, true, clearTocButton),
 		readOnly,
 		scrollBeyondLastLine: true,
 		// Monaco's Unicode highlighter is built for source code, where a
@@ -254,8 +272,9 @@ export function updatedEditorOptions(
 	zoomPercent: number,
 	fontIsMonospace: boolean,
 	readOnly: boolean,
+	clearTocButton = true,
 ): MonacoEditor.IEditorOptions & MonacoEditor.IGlobalEditorOptions {
-	return { ...editorOptionsFromSettings(settings, zoomPercent, fontIsMonospace), readOnly };
+	return { ...editorOptionsFromSettings(settings, zoomPercent, fontIsMonospace, clearTocButton), readOnly };
 }
 
 /**

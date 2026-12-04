@@ -20,7 +20,7 @@ import { MONACO_IME_PATCH, MONACO_TEXTAREA_FILE, patchMonacoTextAreaForIme } fro
 import { readSource } from './sourceTree.js';
 import { editorLanguageFor } from '../src/lib/utils/editorLanguage.js';
 import { MARKDOWN_LINK_EXTENSIONS } from '../src/lib/utils/markdownLinks.js';
-import { createdEditorOptions, editorOptionsFromSettings, editorReadOnly, updatedEditorOptions } from '../src/lib/utils/editorOptions.js';
+import { createdEditorOptions, editorFoldingWidth, editorOptionsFromSettings, editorReadOnly, updatedEditorOptions } from '../src/lib/utils/editorOptions.js';
 import { markdownTokenRules, monacoThemeName, semanticTokenRules } from '../src/lib/utils/editorTheme.js';
 import { importedThemeRules, MARKDOWN_SCOPE_ALIASES, markdownKindColors, monacoTokenRules, PREVIEW_KIND_VARS } from '../src/lib/utils/theme.js';
 import { encodeSemanticTokens, SEMANTIC_KINDS, TOKEN_MODIFIERS, TOKEN_TYPES } from '../src/lib/utils/semanticTokens.js';
@@ -442,6 +442,30 @@ describe('editor options', () => {
 			assert.ok(at('on', zoom) + 16 >= fontSize * 1.4 + 2, `chevron fits at ${zoom}%`);
 			assert.equal(at('off', zoom), at('on', zoom) + 42);
 		}
+	});
+
+	test('the TOC button clearance is kept only while the button is over the editor', () => {
+		// #954: with the outline pinned the button sits in the outline's header,
+		// and the 42px pushed the text away from the outline for nothing.
+		const width = (clear: boolean) =>
+			editorOptionsFromSettings({ ...SETTINGS, lineNumbers: 'off' }, 100, true, clear).lineDecorationsWidth as number;
+		const lineNumbersOn = editorOptionsFromSettings({ ...SETTINGS, lineNumbers: 'on' }, 100).lineDecorationsWidth as number;
+		assert.equal(width(true), lineNumbersOn + 42);
+		assert.equal(width(false), lineNumbersOn);
+
+		// Both entry points carry it, or a toggle would reach only the next editor.
+		assert.equal(createdEditorOptions({ ...SETTINGS, lineNumbers: 'off' }, 100, false, false).lineDecorationsWidth, lineNumbersOn);
+		assert.equal(updatedEditorOptions({ ...SETTINGS, lineNumbers: 'off' }, 100, true, false, false).lineDecorationsWidth, lineNumbersOn);
+	});
+
+	test('the folding width is the strip plus the 16px Monaco adds for folding', () => {
+		// The pinned outline's gap subtracts this to land at the preview's gutter.
+		for (const zoom of [100, 150, 200, 300]) {
+			const fontSize = SETTINGS.editorFontSize * (zoom / 100);
+			const strip = editorOptionsFromSettings({ ...SETTINGS, lineNumbers: 'on' }, zoom).lineDecorationsWidth as number;
+			assert.equal(editorFoldingWidth(fontSize), strip + 16);
+		}
+		assert.equal(editorFoldingWidth(14), 26);
 	});
 
 	test('Typewriter Mode keeps the cursor line centred, for clicks too', () => {

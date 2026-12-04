@@ -7,7 +7,7 @@ import { outwardSign, planPaneSlide } from '../src/lib/utils/paneSlide.js';
 import { getScrollSyncPositionFromPixels, getScrollTopForSyncPosition, type ScrollSyncPosition } from '../src/lib/utils/scrollSync.js';
 import { splitRatioAfterDrag, splitRatioAfterKey, splitRatioAfterMove } from '../src/lib/utils/splitPanes.ts';
 import { activeTocIdForLine, sourceLineOf, type TocLineEntry } from '../src/lib/utils/tocFollow.js';
-import { isTocOverhanging, isTocOverPreview } from '../src/lib/utils/tocOverlay.ts';
+import { editorClearsTocButton, isTocOverhanging, isTocOverPreview } from '../src/lib/utils/tocOverlay.ts';
 import { bindScrollSync } from '../src/lib/utils/editorJumps.js';
 import { FOLD_TRANSITION_MS } from '../src/lib/utils/foldLayout.js';
 import { readSource } from './sourceTree.js';
@@ -633,6 +633,25 @@ describe('outline overlay placement', () => {
 		// The viewer pane is `flex: 0` here — neither side lands on the preview.
 		assert.equal(isTocOverPreview({ ...editingOnly, tocSide: 'left' }), false);
 		assert.equal(isTocOverPreview({ ...editingOnly, tocSide: 'right' }), false);
+	});
+
+	test('the editor keeps clear of the TOC button only where the button floats over it', () => {
+		// #954: the clearance follows the button, not the line-number setting alone.
+		const collapsed = { tocSide: 'left', showToc: false, pinnedToc: false } as const;
+		assert.equal(editorClearsTocButton({ ...editingOnly, ...collapsed }), true);
+		assert.equal(editorClearsTocButton({ ...split, ...collapsed }), true);
+
+		// Pinned and open, the button is in the outline's header beside the editor.
+		assert.equal(editorClearsTocButton({ ...editingOnly, ...collapsed, showToc: true, pinnedToc: true }), false);
+		// Floating and open, the panel covers the text anyway; the text does not shift.
+		assert.equal(editorClearsTocButton({ ...editingOnly, ...collapsed, showToc: true }), true);
+		// Pinned but closed, the button is back over the editor.
+		assert.equal(editorClearsTocButton({ ...editingOnly, ...collapsed, pinnedToc: true }), true);
+
+		// On the right edge, or over the preview, a strip on the editor's left clears nothing.
+		assert.equal(editorClearsTocButton({ ...editingOnly, ...collapsed, tocSide: 'right' }), false);
+		assert.equal(editorClearsTocButton({ ...splitSwapped, ...collapsed }), false);
+		assert.equal(editorClearsTocButton({ ...reading, ...collapsed }), false);
 	});
 
 	test('swapping the split panes moves the outline onto the other one', () => {
