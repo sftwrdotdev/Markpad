@@ -78,6 +78,7 @@
 		zoomLevel = 100,
 		theme = "system",
 		readOnly = false,
+		clearTocButton = true,
 	} = $props<{
 		value: string;
 		language?: string;
@@ -104,6 +105,8 @@
 		 * it is refused at the keyboard instead of at the save.
 		 */
 		readOnly?: boolean;
+		/** The outline's toggle floats over this editor's left edge, so the text keeps clear of it. */
+		clearTocButton?: boolean;
 	}>();
 
 	let container: HTMLDivElement;
@@ -186,6 +189,7 @@
 			theme: () => theme,
 			zoomLevel,
 			readOnly,
+			clearTocButton,
 			sharedCursor,
 			oncursor: (line, column) => oncursor?.(line, column),
 			keyHandlers: {
@@ -615,7 +619,7 @@
 
 	/** The one place the settings, and `readOnly`, reach Monaco after creation: the effect below, and `onMount` once the font is measured. */
 	function applySettingsOptions() {
-		editor.updateOptions(updatedEditorOptions(settings, zoomLevel, fontIsMonospace, readOnly));
+		editor.updateOptions(updatedEditorOptions(settings, zoomLevel, fontIsMonospace, readOnly, clearTocButton));
 	}
 
 	$effect(() => {
