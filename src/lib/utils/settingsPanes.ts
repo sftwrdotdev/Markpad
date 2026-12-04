@@ -169,8 +169,6 @@ export const SETTINGS_PANES: Record<'editor' | 'preview' | 'appearance' | 'color
 	appearance: {
 		rows: [
 			{ kind: 'custom', id: 'appearance-language', labelKey: 'settings.language' },
-			{ kind: 'custom', id: 'appearance-theme', labelKey: 'settings.theme' },
-			{ kind: 'custom', id: 'theme-import', labelKey: 'settings.importVSCodeTheme' },
 			{ kind: 'toggle', id: 'appearance-tabs', labelKey: 'settings.showTabs', key: 'showTabs' },
 			{
 				kind: 'select',
@@ -239,6 +237,8 @@ export const SETTINGS_PANES: Record<'editor' | 'preview' | 'appearance' | 'color
 	colors: {
 		reset: (s) => s.resetColors(),
 		rows: [
+			{ kind: 'custom', id: 'appearance-theme', labelKey: 'settings.theme' },
+			{ kind: 'custom', id: 'theme-import', labelKey: 'settings.importVSCodeTheme' },
 			{ kind: 'color', id: 'colors-selection', labelKey: 'settings.previewSelectionColor', key: 'previewSelectionColor' },
 			{ kind: 'color', id: 'colors-quote-background', labelKey: 'settings.previewQuoteBackground', key: 'previewQuoteBackground' },
 			{ kind: 'color', id: 'colors-quote-border', labelKey: 'settings.previewQuoteBorder', key: 'previewQuoteBorder' },

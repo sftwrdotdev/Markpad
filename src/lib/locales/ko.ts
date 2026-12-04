@@ -10,7 +10,6 @@ export default {
         editorSettings: '편집기 설정',
         previewSettings: '미리보기 설정',
         appearanceSettings: '외관 설정',
-        colors: '색상',
         colorsSettings: '색상 설정',
         resetColors: '색상 초기화',
         colorFollowTheme: '테마 따르기',

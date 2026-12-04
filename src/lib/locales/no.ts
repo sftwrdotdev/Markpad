@@ -10,7 +10,6 @@ export default {
         editorSettings: 'Redigeringsinnstillinger',
         previewSettings: 'Forhåndsvisningsinnstillinger',
         appearanceSettings: 'Utseendeinnstillinger',
-        colors: 'Farger',
         colorsSettings: 'Fargeinnstillinger',
         resetColors: 'Tilbakestill farger',
         colorFollowTheme: 'Følg tema',

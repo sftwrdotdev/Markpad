@@ -10,7 +10,6 @@ export default {
         editorSettings: 'Editorin asetukset',
         previewSettings: 'Esikatselun asetukset',
         appearanceSettings: 'Ulkoasun asetukset',
-        colors: 'Värit',
         colorsSettings: 'Väriasetukset',
         resetColors: 'Palauta värit',
         colorFollowTheme: 'Seuraa teemaa',

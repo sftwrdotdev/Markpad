@@ -53,7 +53,7 @@
 	type SearchResult = { category: Category; label: string; description?: string; target?: string };
 	const categories: { id: Category; label: TranslationKey }[] = [
 		{ id: 'editor', label: 'settings.editor' }, { id: 'preview', label: 'settings.preview' },
-		{ id: 'appearance', label: 'settings.appearance' }, { id: 'colors', label: 'settings.colors' }, { id: 'toolbars', label: 'settings.toolbars' },
+		{ id: 'appearance', label: 'settings.appearance' }, { id: 'colors', label: 'settings.theme' }, { id: 'toolbars', label: 'settings.toolbars' },
 		{ id: 'files', label: 'settings.files' }, { id: 'shortcuts', label: 'settings.shortcuts' },
 	];
 	let searchResults = $derived.by(() => {
@@ -1063,7 +1063,7 @@
 								stroke-linejoin="round">
 								<path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"></path>
 							</svg>
-							{t('settings.colors', settings.language)}
+							{t('settings.theme', settings.language)}
 					</button>
 					<button class="nav-item" class:active={activeCategory === 'toolbars'} onclick={() => selectCategory('toolbars')}>
 						<svg

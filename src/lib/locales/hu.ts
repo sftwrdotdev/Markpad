@@ -10,7 +10,6 @@ export default {
         editorSettings: 'Szerkesztő beállítások',
         previewSettings: 'Előnézet beállítások',
         appearanceSettings: 'Megjelenés beállítások',
-        colors: 'Színek',
         colorsSettings: 'Színbeállítások',
         resetColors: 'Színek visszaállítása',
         colorFollowTheme: 'Téma követése',

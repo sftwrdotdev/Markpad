@@ -10,7 +10,6 @@ export default {
         editorSettings: 'Editor-Einstellungen',
         previewSettings: 'Vorschau-Einstellungen',
         appearanceSettings: 'Erscheinungsbild-Einstellungen',
-        colors: 'Farben',
         colorsSettings: 'Farbeinstellungen',
         resetColors: 'Farben zurücksetzen',
         colorFollowTheme: 'Dem Thema folgen',

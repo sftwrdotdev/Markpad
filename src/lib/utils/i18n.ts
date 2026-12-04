@@ -82,7 +82,6 @@ const en = {
         editorSettings: 'Editor Settings',
         previewSettings: 'Preview Settings',
         appearanceSettings: 'Appearance Settings',
-        colors: 'Colors',
         colorsSettings: 'Color Settings',
         resetColors: 'Reset colors',
         colorFollowTheme: 'Follow theme',

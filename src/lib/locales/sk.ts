@@ -10,7 +10,6 @@ export default {
         editorSettings: 'Nastavenia editora',
         previewSettings: 'Nastavenia náhľadu',
         appearanceSettings: 'Nastavenia vzhľadu',
-        colors: 'Farby',
         colorsSettings: 'Nastavenia farieb',
         resetColors: 'Obnoviť farby',
         colorFollowTheme: 'Podľa témy',

@@ -13,7 +13,6 @@ export default {
         editorSettings: '编辑器设置',
         previewSettings: '预览设置',
         appearanceSettings: '外观设置',
-        colors: '颜色',
         colorsSettings: '颜色设置',
         resetColors: '重置颜色',
         colorFollowTheme: '跟随主题',

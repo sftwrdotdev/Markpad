@@ -12,7 +12,6 @@ export default {
         editorSettings: '編輯器設定',
         previewSettings: '預覽設定',
         appearanceSettings: '外觀設定',
-        colors: '顏色',
         colorsSettings: '顏色設定',
         resetColors: '重設顏色',
         colorFollowTheme: '跟隨主題',

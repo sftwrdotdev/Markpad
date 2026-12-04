@@ -10,7 +10,6 @@ export default {
         editorSettings: 'Pengaturan Editor',
         previewSettings: 'Pengaturan Pratinjau',
         appearanceSettings: 'Pengaturan Tampilan',
-        colors: 'Warna',
         colorsSettings: 'Pengaturan warna',
         resetColors: 'Setel ulang warna',
         colorFollowTheme: 'Ikuti tema',

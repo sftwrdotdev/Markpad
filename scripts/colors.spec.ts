@@ -320,7 +320,12 @@ describe('Colors settings page', async () => {
 		await new Promise((resolve) => setTimeout(resolve, 60));
 
 		const nav = [...target.querySelectorAll<HTMLButtonElement>('.nav-item')].map((button) => button.textContent!.trim());
-		assert.equal(nav[nav.indexOf('Appearance') + 1], 'Colors');
+		assert.equal(nav[nav.indexOf('Appearance') + 1], 'Theme');
+		// The theme picker and the VS Code import open the Theme page, ahead of the colours.
+		[...target.querySelectorAll<HTMLButtonElement>('.nav-item')].find((button) => button.textContent!.trim() === 'Theme')!.click();
+		flushSync();
+		const rows = [...target.querySelectorAll<HTMLElement>('.settings-panel [data-search-target]')].map((row) => row.dataset.searchTarget);
+		assert.deepEqual(rows.slice(0, 3), ['appearance-theme', 'theme-import', 'colors-selection']);
 
 		const search = target.querySelector<HTMLInputElement>('input[aria-label="Search settings"]')!;
 		search.value = 'blockquote background';

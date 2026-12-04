@@ -12,7 +12,6 @@ export default {
         editorSettings: 'Настройки редактора',
         previewSettings: 'Настройки предпросмотра',
         appearanceSettings: 'Настройки внешнего вида',
-        colors: 'Цвета',
         colorsSettings: 'Настройки цветов',
         resetColors: 'Сбросить цвета',
         colorFollowTheme: 'Как в теме',
