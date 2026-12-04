@@ -1166,6 +1166,114 @@ describe('outline render signal', () => {
 	});
 });
 
+describe('outline across a tab switch', () => {
+	/**
+	 * Animations that run for their duration in fake time, so a switch can land
+	 * while the outline's entries are still sliding.
+	 */
+	beforeAll(() => {
+		(Element.prototype as any).animate = function (_keyframes: unknown, options: { duration?: number }) {
+			const start = Date.now();
+			const duration = options?.duration ?? 0;
+			const animation: any = {
+				playState: 'running',
+				effect: {},
+				onfinish: null,
+				get currentTime() {
+					return Math.min(Date.now() - start, duration);
+				},
+				cancel() {
+					clearTimeout(timer);
+					animation.playState = 'idle';
+				},
+			};
+			const timer = setTimeout(() => {
+				animation.playState = 'finished';
+				animation.onfinish?.();
+			}, duration);
+			return animation;
+		};
+	});
+
+	afterAll(() => {
+		delete (Element.prototype as any).animate;
+	});
+
+	afterEach(() => {
+		vi.useRealTimers();
+	});
+
+	const heading = (level: number, id: string, text: string, line: number) =>
+		`<h${level} id="${id}" data-fold-key="${id}" data-sourcepos="${line}:1-${line}:9">${text}</h${level}>`;
+	// Every file has the same `Extra N` headings, so the two outlines share keys.
+	const doc = (name: string, extras: number) =>
+		heading(1, `doc-${name}`, `Doc ${name}`, 1) +
+		Array.from({ length: extras }, (_, i) => heading(2, `extra-${i + 1}`, `Extra ${i + 1}`, i + 3)).join('');
+
+	function harness() {
+		vi.useFakeTimers();
+		const article = document.createElement('article');
+		const alpha = document.createElement('div');
+		const delta = document.createElement('div');
+		alpha.innerHTML = doc('alpha', 2);
+		delta.innerHTML = doc('delta', 2);
+		article.append(alpha, delta);
+		const target = document.createElement('div');
+		document.body.replaceChildren(article, target);
+
+		const props = runeProps({ markdownBody: article, contentRoot: alpha, previewRevision: 1 });
+		const component = mount(Toc, { target, props });
+		onTestFinished(() => unmount(component));
+		flushSync();
+
+		return {
+			alpha,
+			delta,
+			props,
+			render() {
+				props.previewRevision += 1;
+				flushSync();
+			},
+			entries: () => Array.from(target.querySelectorAll('.toc-link')).map((el) => el.textContent!.trim()),
+		};
+	}
+
+	// #1126: a file that grew on disk slid its new headings into the outline, and
+	// a tab switch inside those 240ms left the old document's entries in the
+	// outline for good, above and below the new document's, no longer updated.
+	// The switch removes entries with a 0ms slide while the new ones still run
+	// theirs, and before Svelte 5.59.2 such a mixed batch was never removed
+	// (sveltejs/svelte#19042).
+	test('a switch while new entries are still sliding in leaves only the new document', () => {
+		const toc = harness();
+		toc.alpha.innerHTML = doc('alpha', 4);
+		toc.render();
+		vi.advanceTimersByTime(50);
+
+		toc.props.contentRoot = toc.delta;
+		toc.render();
+		vi.advanceTimersByTime(1000);
+		expect(toc.entries()).toEqual(['Doc delta', 'Extra 1', 'Extra 2']);
+
+		// And the outline keeps following the document it now shows.
+		toc.delta.innerHTML = doc('delta', 3);
+		toc.render();
+		vi.advanceTimersByTime(1000);
+		expect(toc.entries()).toEqual(['Doc delta', 'Extra 1', 'Extra 2', 'Extra 3']);
+	});
+
+	test('entries a document loses still slide out', () => {
+		const toc = harness();
+		const slides = vi.spyOn(Element.prototype as any, 'animate');
+		toc.alpha.innerHTML = doc('alpha', 1);
+		toc.render();
+		vi.advanceTimersByTime(1000);
+
+		expect(slides).toHaveBeenCalled();
+		expect(toc.entries()).toEqual(['Doc alpha', 'Extra 1']);
+	});
+});
+
 describe('fold layout', () => {
 	afterEach(() => {
 		vi.unstubAllGlobals();
