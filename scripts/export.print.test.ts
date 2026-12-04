@@ -71,7 +71,7 @@ function appPage(body: string, media: Media): Window {
 }
 
 function exportPage(media: Media, articleHtml: string, contentWidth: number | null = DEFAULT_PREVIEW_MAX_WIDTH): Window {
-	const html = buildExportDocument({ theme: 'light', title: 'T', styles: appStyles, articleHtml, contentWidth, appearance: plainAppearance });
+	const html = buildExportDocument({ theme: 'light', title: 'T', styles: appStyles, articleHtml, contentWidth, appearance: plainAppearance, tableZebra: true });
 	return page(html, media);
 }
 

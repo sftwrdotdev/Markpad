@@ -506,6 +506,12 @@ export class SettingsStore {
 	previewTableBreakout = $state(false);
 	/** A table too wide to fit scrolls sideways, as on GitHub. Off, its cells break inside words so it fits. */
 	previewTableScroll = $state(true);
+	/**
+	 * Alternating row backgrounds, as on GitHub. On, so an existing install
+	 * keeps the stripes it already has. Off, every row uses the plain canvas,
+	 * which is what Obsidian shows (#849).
+	 */
+	previewTableZebra = $state(true);
 	/** A newline inside a paragraph renders as a line break. Off, it is a space, as CommonMark says (#967). */
 	previewNewlineBreaks = $state(true);
 	/**
@@ -1013,6 +1019,7 @@ export function createSettingsPersistence(): PersistedSetting<SettingsStore>[] {
 		booleanSetting('preview.annotations', (s) => s.previewAnnotations, (s, v) => { s.previewAnnotations = v; }),
 		booleanSetting('preview.tableBreakout', (s) => s.previewTableBreakout, (s, v) => { s.previewTableBreakout = v; }),
 		booleanSetting('preview.tableScroll', (s) => s.previewTableScroll, (s, v) => { s.previewTableScroll = v; }),
+		booleanSetting('preview.tableZebra', (s) => s.previewTableZebra, (s, v) => { s.previewTableZebra = v; }),
 		booleanSetting('preview.newlineBreaks', (s) => s.previewNewlineBreaks, (s, v) => { s.previewNewlineBreaks = v; }),
 		{
 			key: 'colors.overrides',
