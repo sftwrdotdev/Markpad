@@ -70,5 +70,7 @@ export function sanitizeMarkdownHtml(html: string): string {
  * approved.
  */
 export function sanitizeMarkdownFragment(html: string): DocumentFragment {
-	return DOMPurify.sanitize(html, { ...MARKDOWN_SANITIZE_CONFIG, RETURN_DOM_FRAGMENT: true });
+	// DOMPurify types a returned fragment as nullable. Nothing then is shown:
+	// an empty fragment fails closed.
+	return DOMPurify.sanitize(html, { ...MARKDOWN_SANITIZE_CONFIG, RETURN_DOM_FRAGMENT: true }) ?? document.createDocumentFragment();
 }
