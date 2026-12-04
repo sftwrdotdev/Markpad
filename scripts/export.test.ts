@@ -143,6 +143,7 @@ describe('exported content width', () => {
 			articleHtml: '<p>body</p>',
 			contentWidth,
 			appearance: plainAppearance,
+			tableZebra: true,
 		});
 		const declared = declarationsFor(exportedStylesheet(document_), 'max-width', 'screen');
 		assert.ok(declared.length >= 1, 'the export must cap .markdown-body');
@@ -165,6 +166,7 @@ describe('exported content width', () => {
 			articleHtml: '<p>body</p>',
 			contentWidth: DEFAULT_PREVIEW_MAX_WIDTH,
 			appearance: plainAppearance,
+			tableZebra: true,
 		});
 		assert.doesNotMatch(document_, /max-width:\s*900px/);
 	});
@@ -207,7 +209,7 @@ describe('exported content width', () => {
 		// full-width means), and the padding is what still holds the text off the
 		// window edge.
 		const css = exportedStylesheet(
-			buildExportDocument({ theme: 'light', title: 'Notes', styles: '', articleHtml: '<p>body</p>', contentWidth: null, appearance: plainAppearance }),
+			buildExportDocument({ theme: 'light', title: 'Notes', styles: '', articleHtml: '<p>body</p>', contentWidth: null, appearance: plainAppearance, tableZebra: true }),
 		);
 		assert.deepEqual(declarationsFor(css, 'margin', 'screen'), [{ value: '0 auto', important: false }]);
 		assert.deepEqual(declarationsFor(css, 'padding', 'screen'), [{ value: 'var(--page-margin, 1cm)', important: true }]);
@@ -242,6 +244,7 @@ describe('exported content width', () => {
 				articleHtml: '<p>body</p>',
 				contentWidth,
 				appearance: plainAppearance,
+				tableZebra: true,
 			});
 			assert.doesNotMatch(document_, /body \{ display: none/);
 			assert.equal(parseRules(exportedStylesheet(document_)).filter((r) => r.selectors.includes('body')).length, 1);
@@ -302,6 +305,7 @@ describe('exported content width', () => {
 			tabPath: '/documents/notes.md',
 			mermaidTheme: 'neutral',
 			newlineBreaks: true,
+			tableZebra: true,
 			libraries: {
 				hljs: { getLanguage: () => null },
 				katex: { renderToString: () => '' },
@@ -566,7 +570,7 @@ describe('export carries the preview appearance', () => {
 		'--highlight-color': 'rgba(67, 138, 243, 0.4)',
 	};
 
-	function exportedDocument(appearance_: typeof appearance, styles = ''): string {
+	function exportedDocument(appearance_: typeof appearance, styles = '', tableZebra = true): string {
 		return buildExportDocument({
 			theme: 'light',
 			title: 'Notes',
@@ -574,6 +578,7 @@ describe('export carries the preview appearance', () => {
 			articleHtml: '<p>body</p>',
 			contentWidth: null,
 			appearance: appearance_,
+			tableZebra,
 		});
 	}
 
@@ -588,6 +593,11 @@ describe('export carries the preview appearance', () => {
 		}
 	});
 
+	test('Alternating Table Rows off reaches the exported HTML article (#849)', () => {
+		assert.match(exportedDocument(appearance), /<article class="markdown-body">/);
+		assert.match(exportedDocument(appearance, '', false), /<article class="markdown-body table-plain">/);
+	});
+
 	test('a font name cannot close the exported stylesheet', () => {
 		const file = exportedDocument({
 			...plainAppearance,
@@ -598,12 +608,15 @@ describe('export carries the preview appearance', () => {
 
 	test('a PDF is printed in the preview appearance', async () => {
 		const style = new Map<string, string>();
+		const classes = new Set<string>();
 		let printedWith: Record<string, string> | null = null;
+		let printedPlain: boolean | null = null;
 		(globalThis as any).window.__TAURI_INTERNALS__ = {
 			invoke: async (command: string) => {
 				if (command === 'render_markdown') return '<p>body</p>';
 				if (command === 'print_pdf') {
 					printedWith = Object.fromEntries(style);
+					printedPlain = classes.has('table-plain');
 					return null;
 				}
 				throw new Error(`unexpected command ${command}`);
@@ -616,6 +629,7 @@ describe('export carries the preview appearance', () => {
 			tabPath: '/documents/notes.md',
 			mermaidTheme: 'neutral',
 			newlineBreaks: true,
+			tableZebra: false,
 			libraries: {
 				hljs: { getLanguage: () => null },
 				katex: { renderToString: () => '' },
@@ -628,12 +642,15 @@ describe('export carries the preview appearance', () => {
 			// The element is the viewer's; only what `exportAsPdf` touches is stood in.
 			printRoot: {
 				style: { setProperty: (property: string, value: string) => style.set(property, value) },
+				classList: { toggle: (name: string, on: boolean) => (on ? classes.add(name) : classes.delete(name)) },
 				replaceChildren() {},
 				querySelectorAll: () => [],
 			} as any,
 		});
 
 		assert.deepEqual(printedWith, { '--preview-max-width': 'none', ...declared });
+		// Alternating Table Rows off (#849).
+		assert.equal(printedPlain, true);
 	});
 });
 
@@ -752,7 +769,7 @@ describe('rich content in the HTML export', () => {
 	}
 
 	async function runExport(
-		options: { css?: string; theme?: string; mermaidTheme?: string; newlineBreaks?: boolean; rendered?: string } = {},
+		options: { css?: string; theme?: string; mermaidTheme?: string; newlineBreaks?: boolean; tableZebra?: boolean; rendered?: string } = {},
 	): Promise<ExportRun> {
 		// The KaTeX and highlight memo is module-level: without this, a formula an
 		// earlier test rendered never reaches this run's KaTeX.
@@ -812,6 +829,7 @@ describe('rich content in the HTML export', () => {
 			contentWidth: DEFAULT_PREVIEW_MAX_WIDTH,
 			appearance: plainAppearance,
 			newlineBreaks: options.newlineBreaks ?? true,
+			tableZebra: options.tableZebra ?? true,
 		});
 
 		return {
@@ -1207,6 +1225,7 @@ describe('exported theme', () => {
 			articleHtml: extra.articleHtml ?? '<p>body</p>',
 			contentWidth: DEFAULT_PREVIEW_MAX_WIDTH,
 			appearance: plainAppearance,
+			tableZebra: true,
 		});
 	}
 
@@ -1406,6 +1425,7 @@ describe('PDF export result', () => {
 			tabPath: 'C:/Docs/notes.md',
 			mermaidTheme: 'neutral',
 			newlineBreaks: true,
+			tableZebra: true,
 			libraries: {
 				hljs: { getLanguage: () => null },
 				katex: { renderToString: () => '' },
@@ -1417,6 +1437,7 @@ describe('PDF export result', () => {
 			osType,
 			printRoot: {
 				style: { setProperty() {} },
+				classList: { toggle() {} },
 				replaceChildren() {},
 				querySelectorAll: () => [],
 			} as any,
@@ -1491,6 +1512,7 @@ describe('PDF prints the export article', () => {
 		const printRoot = {
 			nodes: [{ textContent: 'the last document' }] as Array<{ textContent: string | null }>,
 			style: { setProperty() {} },
+			classList: { toggle() {} },
 			replaceChildren(...nodes: Array<{ textContent: string | null }>) {
 				log.push(`printRoot holds ${nodes.length}`);
 				this.nodes = nodes;
@@ -1504,6 +1526,7 @@ describe('PDF prints the export article', () => {
 			// What the screen is wearing; paper must not get it.
 			mermaidTheme: 'dark',
 			newlineBreaks: true,
+			tableZebra: true,
 			libraries: {
 				hljs: { getLanguage: () => null },
 				katex: { renderToString: () => '' },
@@ -1610,6 +1633,7 @@ describe('export context', () => {
 				splitEditorSide: 'left' as const,
 				tocWidth: 240,
 				previewNewlineBreaks: true,
+				previewTableZebra: true,
 				language: 'en' as const,
 			};
 			const preview = previewLayout(settings, reading);
