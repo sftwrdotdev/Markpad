@@ -85,6 +85,7 @@ export default {
         tocFollowsScroll: 'Rullningsposition',
         previewCursor: 'Klick i förhandsvisningen placerar markören',
         previewOccurrences: 'Markera träffar för markeringen',
+        previewWordCount: 'Ordantal',
         previewAnnotations: 'Tillfällig markering (högerklicksmeny)',
         previewTableBreakout: 'Breda tabeller får överskrida maxbredden',
         previewTableScroll: 'Scrolla breda tabeller',

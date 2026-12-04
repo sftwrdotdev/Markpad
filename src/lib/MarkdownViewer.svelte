@@ -16,6 +16,7 @@
 	import DiffOverlay from './components/DiffOverlay.svelte';
 	import Editor from './components/Editor.svelte';
 	import EditorToolbar from './components/EditorToolbar.svelte';
+	import PreviewStatusBar from './components/PreviewStatusBar.svelte';
 	import Modal from './components/Modal.svelte';
 	import UpdateDialog from './components/UpdateDialog.svelte';
 	import { updateStore } from './stores/update.svelte.js';
@@ -50,6 +51,8 @@ import {
 } from './utils/richContent.js';
 import { type FoldLayoutObservation } from './utils/foldLayout.js';
 import { followFoldLayout, previewPaneShown } from './utils/foldLayoutEffect.svelte.js';
+import { previewShowsCount } from './utils/wordCount.js';
+import { followPreviewCounts } from './utils/previewCountEffect.svelte.js';
 import { followPreviewPatch } from './utils/previewPatchEffect.svelte.js';
 import { patchHost } from './utils/previewPatch.js';
 import { stampImageGeneration } from './utils/markdown.js';
@@ -314,6 +317,11 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 	 */
 	let hasEditorPane = $derived(isEditing || isSplit);
 	let hasPreviewPane = $derived(previewPaneShown(isEditing, isSplit));
+	const previewCounts = followPreviewCounts(
+		() => rawContent,
+		() => tabManager.activeTabId,
+		() => previewShowsCount(settings, { editor: hasEditorPane, preview: hasPreviewPane }),
+	);
 	let frontMatterInfo = $derived(parseFrontMatter(rawContent));
 
 	let currentFile = $derived(tabManager.activeTab?.path ?? '');
@@ -3123,6 +3131,9 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 								</div>
 							{/if}
 						</div>
+						{#if previewCounts.current}
+							<PreviewStatusBar counts={previewCounts.current} language={settings.language} />
+						{/if}
 					</div>
 
 					<!-- Unified TOC Support -->

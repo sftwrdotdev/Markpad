@@ -105,6 +105,7 @@ export default {
         tocFollowsScroll: 'Позиция прокрутки',
         previewCursor: 'Щелчок в предпросмотре ставит курсор',
         previewOccurrences: 'Подсвечивать совпадения с выделением',
+        previewWordCount: 'Количество слов',
         previewAnnotations: 'Временное выделение (контекстное меню)',
         previewTableBreakout: 'Широкие таблицы могут превышать макс. ширину',
         previewTableScroll: 'Прокручивать широкие таблицы',

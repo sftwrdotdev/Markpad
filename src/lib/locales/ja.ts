@@ -85,6 +85,7 @@ export default {
         tocFollowsScroll: 'スクロール位置',
         previewCursor: 'プレビューのクリックでカーソルを置く',
         previewOccurrences: '選択と同じ語をハイライト',
+        previewWordCount: '単語数',
         previewAnnotations: '一時ハイライト(右クリックメニュー)',
         previewTableBreakout: '幅の広い表は最大幅を超えて表示',
         previewTableScroll: '幅の広い表をスクロール',

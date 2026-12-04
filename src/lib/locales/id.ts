@@ -85,6 +85,7 @@ export default {
         tocFollowsScroll: 'Posisi Gulir',
         previewCursor: 'Klik di pratinjau menempatkan kursor',
         previewOccurrences: 'Sorot yang sama dengan pilihan',
+        previewWordCount: 'Jumlah Kata',
         previewAnnotations: 'Sorotan sementara (menu klik kanan)',
         previewTableBreakout: 'Tabel Lebar Boleh Melebihi Lebar Maksimum',
         previewTableScroll: 'Gulir Tabel Lebar',

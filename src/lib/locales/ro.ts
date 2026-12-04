@@ -85,6 +85,7 @@ export default {
         tocFollowsScroll: 'Poziția de derulare',
         previewCursor: 'Clic în previzualizare plasează cursorul',
         previewOccurrences: 'Evidențiază potrivirile selecției',
+        previewWordCount: 'Număr cuvinte',
         previewAnnotations: 'Evidențiere temporară (meniu contextual)',
         previewTableBreakout: 'Tabelele late pot depăși lățimea maximă',
         previewTableScroll: 'Derulare tabele late',

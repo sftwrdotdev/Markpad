@@ -85,6 +85,7 @@ export default {
         tocFollowsScroll: 'Rulleposition',
         previewCursor: 'Klik i forhåndsvisningen placerer markøren',
         previewOccurrences: 'Fremhæv forekomster af markeringen',
+        previewWordCount: 'Ordtælling',
         previewAnnotations: 'Midlertidig fremhævning (højreklikmenu)',
         previewTableBreakout: 'Brede tabeller må overskride maks. bredde',
         previewTableScroll: 'Rul brede tabeller',

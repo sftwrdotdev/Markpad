@@ -1247,6 +1247,7 @@ describe('settings panes', async () => {
 			'code-font-size',
 			'preview-cursor',
 			'preview-occurrences',
+			'preview-word-count',
 			'preview-annotations',
 			'preview-table-breakout',
 			'preview-table-scroll',

@@ -85,6 +85,7 @@ export default {
         tocFollowsScroll: 'Θέση κύλισης',
         previewCursor: 'Κλικ στην προεπισκόπηση τοποθετεί τον κέρσορα',
         previewOccurrences: 'Επισήμανση αντιστοιχιών της επιλογής',
+        previewWordCount: 'Μέτρηση λέξεων',
         previewAnnotations: 'Προσωρινή επισήμανση (μενού δεξιού κλικ)',
         previewTableBreakout: 'Οι φαρδιοί πίνακες μπορούν να ξεπερνούν το μέγιστο πλάτος',
         previewTableScroll: 'Κύλιση φαρδιών πινάκων',

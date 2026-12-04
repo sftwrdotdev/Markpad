@@ -185,6 +185,7 @@ export const SETTINGS_PANES: Record<'editor' | 'preview' | 'appearance' | 'color
 			{ kind: 'number', id: 'code-font-size', labelKey: 'settings.previewCodeFontSize', key: 'codeFontSize', range: CODE_FONT_SIZE_RANGE, unit: 'px' },
 			{ kind: 'toggle', id: 'preview-cursor', labelKey: 'settings.previewCursor', key: 'previewCursor' },
 			{ kind: 'toggle', id: 'preview-occurrences', labelKey: 'settings.previewOccurrences', key: 'previewOccurrences' },
+			{ kind: 'toggle', id: 'preview-word-count', labelKey: 'settings.previewWordCount', key: 'previewWordCount' },
 			{ kind: 'toggle', id: 'preview-annotations', labelKey: 'settings.previewAnnotations', key: 'previewAnnotations' },
 			{ kind: 'toggle', id: 'preview-table-breakout', labelKey: 'settings.previewTableBreakout', hintKey: 'settings.previewTableBreakoutHint', key: 'previewTableBreakout' },
 			{ kind: 'toggle', id: 'preview-table-scroll', labelKey: 'settings.previewTableScroll', hintKey: 'settings.previewTableScrollHint', key: 'previewTableScroll' },

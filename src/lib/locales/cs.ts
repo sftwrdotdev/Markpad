@@ -85,6 +85,7 @@ export default {
         tocFollowsScroll: 'Pozice posunu',
         previewCursor: 'Kliknutí v náhledu umístí kurzor',
         previewOccurrences: 'Zvýraznit shody s výběrem',
+        previewWordCount: 'Počet slov',
         previewAnnotations: 'Dočasné zvýraznění (místní nabídka)',
         previewTableBreakout: 'Široké tabulky mohou přesáhnout max. šířku',
         previewTableScroll: 'Posouvat široké tabulky',

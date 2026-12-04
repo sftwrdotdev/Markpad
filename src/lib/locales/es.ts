@@ -85,6 +85,7 @@ export default {
         tocFollowsScroll: 'Posición de desplazamiento',
         previewCursor: 'Clic en la vista previa coloca el cursor',
         previewOccurrences: 'Resaltar coincidencias de la selección',
+        previewWordCount: 'Recuento de palabras',
         previewAnnotations: 'Resaltado temporal (menú contextual)',
         previewTableBreakout: 'Las tablas anchas pueden superar el ancho máximo',
         previewTableScroll: 'Desplazar tablas anchas',

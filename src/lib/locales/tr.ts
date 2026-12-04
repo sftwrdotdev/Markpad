@@ -85,6 +85,7 @@ export default {
         tocFollowsScroll: 'Kaydırma Konumu',
         previewCursor: 'Önizlemede tıklama imleci yerleştirir',
         previewOccurrences: 'Seçimle eşleşenleri vurgula',
+        previewWordCount: 'Sözcük Sayısı',
         previewAnnotations: 'Geçici vurgu (sağ tık menüsü)',
         previewTableBreakout: 'Geniş Tablolar Azami Genişliği Aşabilir',
         previewTableScroll: 'Geniş Tabloları Kaydır',

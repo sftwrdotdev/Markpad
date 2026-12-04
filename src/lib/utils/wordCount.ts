@@ -31,3 +31,33 @@ export function countWords(text: string): number {
 	).length;
 	return cjk + words;
 }
+
+export interface DocumentCounts {
+	words: number;
+	characters: number;
+}
+
+/**
+ * The counts the preview shows, taken from the markdown source rather than the
+ * rendered page so they match the editor's when the user switches modes.
+ * `characters` is the UTF-16 length, the unit of Monaco's `getValueLength`.
+ */
+export function documentCounts(source: string): DocumentCounts {
+	return { words: countWords(source), characters: source.length };
+}
+
+/**
+ * Whether the preview pane shows its own count. It has its own setting: the
+ * editor's status bar and word count belong to the editor. In split view the
+ * preview steps aside only when the editor's status bar already shows a count,
+ * so the count appears once, and still appears when only the preview asked
+ * for it. Zen mode hides it, as it hides the editor's status bar.
+ */
+export function previewShowsCount(
+	settings: { previewWordCount: boolean; zenMode: boolean; statusBar: boolean; wordCount: boolean },
+	panes: { editor: boolean; preview: boolean },
+): boolean {
+	if (!panes.preview || !settings.previewWordCount || settings.zenMode) return false;
+	const editorShowsCount = panes.editor && settings.statusBar && settings.wordCount;
+	return !editorShowsCount;
+}

@@ -501,6 +501,8 @@ export class SettingsStore {
 	occurrencesHighlight = $state(false);
 	/** The preview's own Highlight Occurrences: copies of the selected text are marked. */
 	previewOccurrences = $state(false);
+	/** The word and character count under the preview. Separate from the editor's status bar and word count. */
+	previewWordCount = $state(false);
 	/** Temporary Highlight in the preview's right-click menu; off, the items and the highlights are hidden. */
 	previewAnnotations = $state(false);
 	/** A table wider than the text column grows into the margins (#811). Off, it scrolls inside the column, as on GitHub. */
@@ -1037,6 +1039,7 @@ export function createSettingsPersistence(): PersistedSetting<SettingsStore>[] {
 		booleanSetting('editor.focusMode', (s) => s.focusMode, (s, v) => { s.focusMode = v; }),
 		booleanSetting('editor.occurrencesHighlight', (s) => s.occurrencesHighlight, (s, v) => { s.occurrencesHighlight = v; }),
 		booleanSetting('preview.occurrencesHighlight', (s) => s.previewOccurrences, (s, v) => { s.previewOccurrences = v; }),
+		booleanSetting('preview.wordCount', (s) => s.previewWordCount, (s, v) => { s.previewWordCount = v; }),
 		booleanSetting('preview.annotations', (s) => s.previewAnnotations, (s, v) => { s.previewAnnotations = v; }),
 		booleanSetting('preview.tableBreakout', (s) => s.previewTableBreakout, (s, v) => { s.previewTableBreakout = v; }),
 		booleanSetting('preview.tableScroll', (s) => s.previewTableScroll, (s, v) => { s.previewTableScroll = v; }),

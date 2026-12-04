@@ -85,6 +85,7 @@ export default {
         tocFollowsScroll: 'Posizione di scorrimento',
         previewCursor: 'Clic nell’anteprima posiziona il cursore',
         previewOccurrences: 'Evidenzia corrispondenze della selezione',
+        previewWordCount: 'Conteggio parole',
         previewAnnotations: 'Evidenziazione temporanea (menu contestuale)',
         previewTableBreakout: 'Le tabelle larghe possono superare la larghezza massima',
         previewTableScroll: 'Scorri le tabelle larghe',

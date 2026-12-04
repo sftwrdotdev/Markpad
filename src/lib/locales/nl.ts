@@ -85,6 +85,7 @@ export default {
         tocFollowsScroll: 'Scrollpositie',
         previewCursor: 'Klikken in voorbeeld plaatst cursor',
         previewOccurrences: 'Overeenkomsten met selectie markeren',
+        previewWordCount: 'Woordenteller',
         previewAnnotations: 'Tijdelijke markering (contextmenu)',
         previewTableBreakout: 'Brede tabellen mogen max. breedte overschrijden',
         previewTableScroll: 'Brede tabellen scrollen',
