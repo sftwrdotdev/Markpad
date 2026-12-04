@@ -424,6 +424,8 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 	});
 
 	import { followTheme } from './utils/themeEffect.svelte.js';
+	import { followColors, systemDarkQuery } from './utils/colorsEffect.svelte.js';
+	import { themeColorKey } from './utils/themeColorSlots.js';
 
 	onMount(() => {
 		// Clear the forced background color from app.html
@@ -454,6 +456,26 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 			console.error("Failed to load vscode theme", e);
 			settings.theme = 'system';
 		},
+	});
+
+	const prefersDarkColors = systemDarkQuery();
+	followColors(() => ({
+		overrides: settings.themeColorOverrides[themeColorKey(settings.theme, prefersDarkColors.current)] ?? {},
+		coloredHeadings: settings.coloredHeadings,
+		headings: [settings.headingColor1, settings.headingColor2, settings.headingColor3, settings.headingColor4, settings.headingColor5, settings.headingColor6],
+	}));
+
+	// The gutters are drawn by the enrichment pass, so a toggle needs one more
+	// whole-article pass. The first run is skipped: the first enrichment of each
+	// host already reads the setting.
+	let appliedLineNumbers = settings.codeLineNumbers;
+	$effect(() => {
+		const on = settings.codeLineNumbers;
+		if (on === appliedLineNumbers) return;
+		appliedLineNumbers = on;
+		untrack(() => {
+			if (markdownBody) renderRichContent();
+		});
 	});
 
 	let tooltip = $state({ show: false, text: '', shortcut: '', html: '', isFootnote: false, x: 0, y: 0, align: 'top' as 'top' | 'right' | 'left' | 'below' });
@@ -1123,6 +1145,8 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 		await renderRichContentInto({
 			roots: targets,
 			mermaidTheme: currentMermaidTheme(),
+			// Untracked: this runs inside the patch effect, which a toggle must not re-run.
+			lineNumbers: untrack(() => settings.codeLineNumbers),
 			onCopyCode: (code, label) => {
 				commands.clipboardWriteText(code.replace(/\n$/, ''))
 					.then(() => flashCopiedLabel(label))

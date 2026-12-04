@@ -1237,7 +1237,7 @@ describe('settings panes', async () => {
 	test('the settings panes were actually read', () => {
 		// Every assertion below is vacuous if the panes were empty, and the label
 		// one matters most for the preview pane.
-		assert.deepEqual(Object.keys(SETTINGS_PANES).sort(), ['appearance', 'editor', 'files', 'preview']);
+		assert.deepEqual(Object.keys(SETTINGS_PANES).sort(), ['appearance', 'colors', 'editor', 'files', 'preview']);
 		assert.ok(allRows.length > 25, `found ${allRows.length} rows`);
 		assert.deepEqual(ids('preview'), [
 			'preview-max-width',

@@ -12,6 +12,7 @@
 		stepWithinRange,
 		CODE_FONT_SIZE_RANGE,
 		DEFAULT_FONTS,
+		DEFAULT_HEADING_COLORS,
 		EDITOR_FONT_SIZE_RANGE,
 		EDITOR_MAX_WIDTH_RANGE,
 		PREVIEW_FONT_SIZE_RANGE,
@@ -21,6 +22,9 @@
 	import { updateStore } from '../stores/update.svelte.js';
 	import { fade, scale, fly } from 'svelte/transition';
 	import { t, getSupportedLanguages } from '../utils/i18n.js';
+	import { parseHexInput, pickerHex, resolveCssColor } from '../utils/themeColorProbe.js';
+	import { THEME_COLOR_SLOTS, themeColorExpression, themeColorKey } from '../utils/themeColorSlots.js';
+	import { systemDarkQuery } from '../utils/colorsEffect.svelte.js';
 	import { chordOwner, SHORTCUTS, shortcutSections } from '../utils/shortcuts.js';
 	import { chordOfKeystroke, normalizeChord } from '../utils/chords.js';
 	import { shortcutRecording } from '../stores/shortcutRecording.svelte.js';
@@ -113,14 +117,14 @@
 		if (!show && recordingId) stopRecording();
 	});
 
-	let activeCategory = $state<'editor' | 'preview' | 'appearance' | 'toolbars' | 'files' | 'shortcuts'>('editor');
+	let activeCategory = $state<'editor' | 'preview' | 'appearance' | 'colors' | 'toolbars' | 'files' | 'shortcuts'>('editor');
 	let highlightMenuOpen = $state(false);
 	let search = $state('');
 	type Category = typeof activeCategory;
 	type SearchResult = { category: Category; label: string; description?: string; target?: string };
 	const categories: { id: Category; label: TranslationKey }[] = [
 		{ id: 'editor', label: 'settings.editor' }, { id: 'preview', label: 'settings.preview' },
-		{ id: 'appearance', label: 'settings.appearance' }, { id: 'toolbars', label: 'settings.toolbars' },
+		{ id: 'appearance', label: 'settings.appearance' }, { id: 'colors', label: 'settings.theme' }, { id: 'toolbars', label: 'settings.toolbars' },
 		{ id: 'files', label: 'settings.files' }, { id: 'shortcuts', label: 'settings.shortcuts' },
 	];
 	let searchResults = $derived.by(() => {
@@ -128,8 +132,9 @@
 		const query = search.trim().toLocaleLowerCase();
 		if (!query) return [];
 		const results: SearchResult[] = categories.map(({ id, label }) => ({ category: id, label: t(label, language) }));
-		for (const category of ['editor', 'preview', 'appearance', 'files'] as const) {
+		for (const category of ['editor', 'preview', 'appearance', 'colors', 'files'] as const) {
 			for (const row of SETTINGS_PANES[category].rows) {
+				if (row.kind === 'subheading') continue;
 				if (row.id === 'macos-image-scaling' && settings.osType !== 'macos') continue;
 				const description = row.hintKey ?? row.titleKey ?? row.inactiveTitleKey;
 				results.push({ category, label: t(row.labelKey, language), description: description ? t(description, language) : undefined, target: row.id });
@@ -272,7 +277,23 @@
 		previewFontSize: settings.previewFontSize !== PREVIEW_FONT_SIZE_RANGE.default,
 		codeFont: settings.codeFont !== defaultFonts.codeFont,
 		codeFontSize: settings.codeFontSize !== CODE_FONT_SIZE_RANGE.default,
+		codeLineNumbers: settings.codeLineNumbers,
+		coloredHeadings: settings.coloredHeadings,
+		headingColor1: settings.headingColor1 !== DEFAULT_HEADING_COLORS[0],
+		headingColor2: settings.headingColor2 !== DEFAULT_HEADING_COLORS[1],
+		headingColor3: settings.headingColor3 !== DEFAULT_HEADING_COLORS[2],
+		headingColor4: settings.headingColor4 !== DEFAULT_HEADING_COLORS[3],
+		headingColor5: settings.headingColor5 !== DEFAULT_HEADING_COLORS[4],
+		headingColor6: settings.headingColor6 !== DEFAULT_HEADING_COLORS[5],
 	});
+	const prefersDark = systemDarkQuery();
+	/** The theme whose colour changes the Theme page shows and edits. */
+	let colorTheme = $derived(themeColorKey(settings.theme, prefersDark.current));
+	let changedThemeColors = $derived(settings.themeColorOverrides[colorTheme] ?? {});
+	let colorsSettingsModified = $derived(
+		Object.keys(changedThemeColors).length > 0 ||
+			SETTINGS_PANES.colors.rows.some((row) => 'key' in row && row.key !== undefined && (modified as Record<string, boolean>)[row.key]),
+	);
 	let editorSettingsModified = $derived(
 		modified.editorFont || modified.editorFontSize || modified.editorMaxWidth,
 	);
@@ -686,7 +707,44 @@
 	}
 
 
+	/*
+	 * Each of the theme's colours as the app draws it now, read back from the
+	 * stylesheet: the theme's own value, or the user's change to it. Re-read
+	 * while Settings is open whenever a theme is applied (a style tag in the
+	 * head, the root's data-theme) or a change lands (the root's inline style).
+	 */
+	let themeColors = $state<Record<string, string>>({});
+
+	function readThemeColors() {
+		const next: Record<string, string> = {};
+		for (const slot of THEME_COLOR_SLOTS) {
+			const hex = resolveCssColor(themeColorExpression(slot));
+			if (hex) next[slot.cssVar] = hex;
+		}
+		themeColors = next;
+	}
+
+	$effect(() => {
+		if (!show) return;
+		readThemeColors();
+		const observer = new MutationObserver(() => readThemeColors());
+		observer.observe(document.head, { childList: true, subtree: true, characterData: true });
+		observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'class', 'style'] });
+		return () => observer.disconnect();
+	});
+
+	/** Commits a colour's hex field: a colour sets it, empty resets it, anything else is undone. */
+	function commitHex(field: HTMLInputElement, shown: string, apply: (value: string) => void) {
+		const parsed = parseHexInput(field.value);
+		if (parsed === null) {
+			field.value = shown;
+			return;
+		}
+		apply(parsed);
+	}
+
 	function rowModified(row: SettingsRow): boolean {
+		if (row.kind === 'themeColor') return row.slot.cssVar in changedThemeColors;
 		return 'key' in row && row.key !== undefined ? ((modified as Record<string, boolean>)[row.key] ?? false) : false;
 	}
 
@@ -722,6 +780,11 @@
 	{:else if row.id === 'appearance-theme'}
 		<div class="setting-item">
 			<label for="appearance-theme">{t(row.labelKey, settings.language)}</label>
+			{#if theme.startsWith('vscode:')}
+				<button class="delete-theme" onclick={() => deleteTheme(theme.replace('vscode:', ''))}>
+					{t('settings.deleteSelectedTheme', settings.language)}
+				</button>
+			{/if}
 			<div class="select-wrapper">
 				<select id="appearance-theme" value={theme} onchange={(e) => onSetTheme?.(resolveTheme(e.currentTarget.value))}>
 					<option value="system">{t('settings.themeFollowSystem', settings.language)}</option>
@@ -747,14 +810,6 @@
 					stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
 			</div>
 		</div>
-
-		{#if theme.startsWith('vscode:')}
-			<div class="setting-block">
-				<button class="reset-text-btn delete-theme" onclick={() => deleteTheme(theme.replace('vscode:', ''))}>
-					{t('settings.deleteSelectedTheme', settings.language)}
-				</button>
-			</div>
-		{/if}
 	{:else if row.id === 'theme-import'}
 		<div class="setting-block">
 			<div class="setting-block-row">
@@ -859,13 +914,39 @@
 	{/if}
 {/snippet}
 
+{#snippet colorControl(id: string, label: string, shown: string, changed: boolean, disabled: boolean, apply: (value: string) => void, resetLabel: string)}
+	<div class="color-control">
+		<span class="color-swatch" class:disabled style:--swatch={shown || 'transparent'}>
+			<input type="color" {id} value={pickerHex(shown)} {disabled} aria-label={label} oninput={(e) => apply(e.currentTarget.value)} />
+		</span>
+		<input
+			type="text"
+			class="text-input color-hex"
+			class:following={!changed}
+			aria-label={`${label} HEX`}
+			value={shown}
+			placeholder="#rrggbb"
+			maxlength="9"
+			spellcheck="false"
+			autocomplete="off"
+			{disabled}
+			onchange={(e) => commitHex(e.currentTarget, shown, apply)}
+			onkeydown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
+		<button class="color-reset" class:hidden={!changed} disabled={!changed || disabled} title={resetLabel} aria-label={`${label}: ${resetLabel}`} onclick={() => apply('')}>
+			<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7"/><polyline points="3 4 3 10 9 10"/></svg>
+		</button>
+	</div>
+{/snippet}
+
 {#snippet settingRow(row: SettingsRow)}
 	<div data-search-target={row.id} tabindex="-1">
 	{#if row.kind === 'custom'}
 		{@render customRow(row)}
+	{:else if row.kind === 'subheading'}
+		<h3 class="settings-subheading">{t(row.labelKey, settings.language)}</h3>
 	{:else}
 		<div class="setting-item" class:modified={rowModified(row)} class:inactive={row.inactive?.(settings) ?? false}>
-			<label for={row.id} class:has-hint={!!row.hintKey} title={rowTitle(row)}>{t(row.labelKey, settings.language)}{#if row.hintKey}<span class="setting-hint">{t(row.hintKey, settings.language)}</span>{/if}</label>
+			<label for={row.id} class:has-hint={!!row.hintKey || (row.kind === 'themeColor' && settings.theme.startsWith('vscode:'))} title={rowTitle(row)}>{t(row.labelKey, settings.language)}{#if row.hintKey}<span class="setting-hint">{t(row.hintKey, settings.language)}</span>{:else if row.kind === 'themeColor' && settings.theme.startsWith('vscode:')}<span class="setting-hint theme-source">{row.slot.source}</span>{/if}</label>
 			{#if row.kind === 'font'}
 				<div class="select-wrapper">
 					<select id={row.id} bind:value={settings[row.key]}>
@@ -935,6 +1016,14 @@
 					</select>
 					<svg class="select-arrow" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
 				</div>
+			{:else if row.kind === 'color'}
+				{@const value = settings[row.key]}
+				{@const level = Number(row.key.slice(-1)) - 1}
+				{@render colorControl(row.id, t(row.labelKey, settings.language), value, value !== DEFAULT_HEADING_COLORS[level], row.inactive?.(settings) ?? false, (v) => (settings[row.key] = v || DEFAULT_HEADING_COLORS[level]), t('settings.default', settings.language))}
+			{:else if row.kind === 'themeColor'}
+				{@const cssVar = row.slot.cssVar}
+				{@const changed = changedThemeColors[cssVar]}
+				{@render colorControl(row.id, t(row.labelKey, settings.language), changed ?? themeColors[cssVar] ?? '', changed !== undefined, row.inactive?.(settings) ?? false, (v) => settings.setThemeColor(colorTheme, cssVar, v), t('settings.colorFollowTheme', settings.language))}
 			{:else if row.kind === 'toggle'}
 				<label class="toggle">
 					{#if row.key}
@@ -1035,6 +1124,21 @@
 								></path>
 							</svg>
 							{t('settings.appearance', settings.language)}
+					</button>
+					<button class="nav-item" class:active={activeCategory === 'colors'} onclick={() => selectCategory('colors')}>
+						<svg
+								xmlns="http://www.w3.org/2000/svg"
+								width="16"
+								height="16"
+								viewBox="0 0 24 24"
+								fill="none"
+								stroke="currentColor"
+								stroke-width="2"
+								stroke-linecap="round"
+								stroke-linejoin="round">
+								<path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"></path>
+							</svg>
+							{t('settings.theme', settings.language)}
 					</button>
 					<button class="nav-item" class:active={activeCategory === 'toolbars'} onclick={() => selectCategory('toolbars')}>
 						<svg
@@ -1185,6 +1289,22 @@
 							{@render settingRow(row)}
 						{/each}
 					</div>
+					{:else if activeCategory === 'colors'}
+						<div class="settings-group">
+							<div class="settings-group-header">
+								<h2>{t('settings.theme', settings.language)}</h2>
+								<button
+									class="reset-text-btn"
+									class:disabled={!colorsSettingsModified}
+									onclick={() => SETTINGS_PANES.colors.reset?.(settings)}>
+									{t('settings.resetColors', settings.language)}
+								</button>
+							</div>
+
+							{#each SETTINGS_PANES.colors.rows as row (row.id)}
+								{@render settingRow(row)}
+							{/each}
+						</div>
 					{:else if activeCategory === 'toolbars'}
 					<div class="settings-group">
 						<div class="settings-group-header">
@@ -1956,6 +2076,89 @@
 		cursor: default;
 	}
 
+	.color-control {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		flex-shrink: 0;
+	}
+
+	/* The colour over a checkerboard, so a see-through colour looks see-through. */
+	.color-swatch {
+		position: relative;
+		width: 26px;
+		height: 20px;
+		border: 1px solid var(--color-border-default);
+		border-radius: 4px;
+		overflow: hidden;
+		background:
+			linear-gradient(var(--swatch), var(--swatch)),
+			repeating-conic-gradient(#c8c8c8 0 25%, #ffffff 0 50%) 50% / 8px 8px;
+		cursor: pointer;
+	}
+
+	.color-swatch.disabled {
+		cursor: default;
+	}
+
+	.color-swatch input[type='color'] {
+		position: absolute;
+		inset: 0;
+		width: 100%;
+		height: 100%;
+		opacity: 0;
+		cursor: inherit;
+	}
+
+	.color-control .color-hex {
+		width: 84px;
+		padding-left: 6px;
+		padding-right: 6px;
+		font-family: var(--code-font, ui-monospace, monospace);
+		font-size: 12px;
+	}
+
+	/* Following the theme: the theme's colour, shown but not chosen. */
+	.color-control .color-hex.following {
+		color: var(--color-fg-muted);
+	}
+
+	.color-reset {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		width: 20px;
+		height: 20px;
+		padding: 0;
+		border: none;
+		border-radius: 4px;
+		background: transparent;
+		color: var(--color-fg-muted);
+		cursor: pointer;
+	}
+
+	.color-reset:hover:not(:disabled) {
+		background: var(--color-neutral-muted);
+		color: var(--color-fg-default);
+	}
+
+	.color-reset.hidden {
+		visibility: hidden;
+	}
+
+	.theme-source {
+		font-family: var(--code-font, ui-monospace, monospace);
+	}
+
+	.settings-subheading {
+		margin: 18px 0 4px;
+		font-size: 11px;
+		font-weight: 600;
+		letter-spacing: 0.04em;
+		text-transform: uppercase;
+		color: var(--color-fg-muted);
+	}
+
 	.reset-text-btn.disabled {
 		opacity: 0.5;
 		cursor: default;
@@ -2032,11 +2235,21 @@
 		min-width: 0;
 	}
 
+	/* Deletes the imported theme the picker shows; only there while one is. */
 	.delete-theme {
-		align-self: flex-end;
+		margin-right: 10px;
+		padding: 0;
+		border: none;
+		background: transparent;
 		color: var(--color-danger-fg);
 		font-size: 12px;
-		padding: 0;
+		white-space: nowrap;
+		flex-shrink: 0;
+		cursor: pointer;
+	}
+
+	.delete-theme:hover {
+		text-decoration: underline;
 	}
 
 	.toolbar-settings {

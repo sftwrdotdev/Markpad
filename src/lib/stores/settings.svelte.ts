@@ -39,6 +39,7 @@ import {
 	normalizePreviewMaxWidth,
 } from '../utils/previewWidth.js';
 import { getSupportedLanguages, type LanguageCode, type TranslationKey } from '../utils/i18n.js';
+import { normalizeThemeColorOverrides, withThemeColor, type ThemeColorOverrides } from '../utils/themeColorSlots.js';
 
 export type OSType = 'macos' | 'windows' | 'linux' | 'unknown';
 
@@ -475,6 +476,9 @@ function installPersistedSettings<T>(target: T, entries: readonly PersistedSetti
 	});
 }
 
+/** The colours of h1 to h6 while Colored headings is on. */
+export const DEFAULT_HEADING_COLORS = ['#E36C0A', '#D99A00', '#9AA11A', '#6FB07A', '#4FA3A5', '#C16A92'] as const;
+
 export class SettingsStore {
 	minimap = $state(false);
 	wordWrap = $state('on');
@@ -511,6 +515,21 @@ export class SettingsStore {
 	previewTableZebra = $state(true);
 	/** A newline inside a paragraph renders as a line break. Off, it is a space, as CommonMark says (#967). */
 	previewNewlineBreaks = $state(true);
+	/**
+	 * The Theme page's colour changes, per theme (see `themeColorKey`), then
+	 * per CSS variable. A colour a theme's record does not name follows the theme.
+	 */
+	themeColorOverrides = $state<ThemeColorOverrides>({});
+	/** A gutter of line numbers beside the preview's code blocks (#1128). */
+	codeLineNumbers = $state(false);
+	/** Preview headings take `headingColor1`..`headingColor6` instead of the theme's colour (#171). */
+	coloredHeadings = $state(false);
+	headingColor1 = $state<string>(DEFAULT_HEADING_COLORS[0]);
+	headingColor2 = $state<string>(DEFAULT_HEADING_COLORS[1]);
+	headingColor3 = $state<string>(DEFAULT_HEADING_COLORS[2]);
+	headingColor4 = $state<string>(DEFAULT_HEADING_COLORS[3]);
+	headingColor5 = $state<string>(DEFAULT_HEADING_COLORS[4]);
+	headingColor6 = $state<string>(DEFAULT_HEADING_COLORS[5]);
 	showWhitespace = $state(false);
 	stickyScroll = $state(true);
 	wordCompletion = $state(false);
@@ -922,6 +941,26 @@ export class SettingsStore {
 		this.editorFontSize = EDITOR_FONT_SIZE_RANGE.default;
 	}
 
+	/** Changes one colour of `theme`; an empty value follows the theme again. */
+	setThemeColor(theme: string, cssVar: string, value: string) {
+		this.themeColorOverrides = withThemeColor(this.themeColorOverrides, theme, cssVar, value);
+	}
+
+	/** Resets the Theme page: the colour changes of `theme` (other themes keep theirs) and the page's toggles. */
+	resetColors(theme: string) {
+		const next = { ...this.themeColorOverrides };
+		delete next[theme];
+		this.themeColorOverrides = next;
+		this.codeLineNumbers = false;
+		this.coloredHeadings = false;
+		this.headingColor1 = DEFAULT_HEADING_COLORS[0];
+		this.headingColor2 = DEFAULT_HEADING_COLORS[1];
+		this.headingColor3 = DEFAULT_HEADING_COLORS[2];
+		this.headingColor4 = DEFAULT_HEADING_COLORS[3];
+		this.headingColor5 = DEFAULT_HEADING_COLORS[4];
+		this.headingColor6 = DEFAULT_HEADING_COLORS[5];
+	}
+
 	resetPreviewFont() {
 		const defaults = DEFAULT_FONTS[this.osType];
 		this.previewFont = defaults.previewFont;
@@ -1003,6 +1042,26 @@ export function createSettingsPersistence(): PersistedSetting<SettingsStore>[] {
 		booleanSetting('preview.tableScroll', (s) => s.previewTableScroll, (s, v) => { s.previewTableScroll = v; }),
 		booleanSetting('preview.tableZebra', (s) => s.previewTableZebra, (s, v) => { s.previewTableZebra = v; }),
 		booleanSetting('preview.newlineBreaks', (s) => s.previewNewlineBreaks, (s, v) => { s.previewNewlineBreaks = v; }),
+		{
+			key: 'colors.overrides',
+			read: (s) => JSON.stringify(s.themeColorOverrides),
+			load: (s, raw) => {
+				if (raw === null) return;
+				try {
+					s.themeColorOverrides = normalizeThemeColorOverrides(JSON.parse(raw));
+				} catch {
+					s.themeColorOverrides = {};
+				}
+			},
+		},
+		booleanSetting('colors.codeLineNumbers', (s) => s.codeLineNumbers, (s, v) => { s.codeLineNumbers = v; }),
+		booleanSetting('colors.coloredHeadings', (s) => s.coloredHeadings, (s, v) => { s.coloredHeadings = v; }),
+		stringSetting('colors.heading1', (s) => s.headingColor1, (s, v) => { s.headingColor1 = v; }),
+		stringSetting('colors.heading2', (s) => s.headingColor2, (s, v) => { s.headingColor2 = v; }),
+		stringSetting('colors.heading3', (s) => s.headingColor3, (s, v) => { s.headingColor3 = v; }),
+		stringSetting('colors.heading4', (s) => s.headingColor4, (s, v) => { s.headingColor4 = v; }),
+		stringSetting('colors.heading5', (s) => s.headingColor5, (s, v) => { s.headingColor5 = v; }),
+		stringSetting('colors.heading6', (s) => s.headingColor6, (s, v) => { s.headingColor6 = v; }),
 		booleanSetting('editor.showWhitespace', (s) => s.showWhitespace, (s, v) => { s.showWhitespace = v; }),
 		booleanSetting('editor.stickyScroll', (s) => s.stickyScroll, (s, v) => { s.stickyScroll = v; }),
 		booleanSetting('editor.wordCompletion', (s) => s.wordCompletion, (s, v) => { s.wordCompletion = v; }),
