@@ -38,6 +38,7 @@ import { createColdEnrichmentRestore } from './sessions/coldEnrichmentRestore.js
 	import { editorReadOnly } from './utils/editorOptions.js';
 	import { viewModeOf } from './utils/titlebarToolbar.js';
 	import { buildMenuModel, installAppMenu, type MenuAction } from './utils/appMenu.js';
+	import { shortcutRecording } from './stores/shortcutRecording.svelte.js';
 	import ZoomOverlay from './components/ZoomOverlay.svelte';
 import { MARKDOWN_OPEN_FILTERS } from './utils/markdownLinks.js';
 import {
@@ -2272,7 +2273,7 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 			osType: settings.osType,
 			isSplit: !!tabManager.activeTab?.isSplit,
 			overlayOpen: showSettings || modalState.show || promptModal.show || openFilePicker.state.show || showHome,
-			dialogOpen: modalState.show || promptModal.show || openFilePicker.state.show,
+			dialogOpen: modalState.show || promptModal.show || openFilePicker.state.show || shortcutRecording.active,
 			isEditing,
 			editorHasFocus: !!editorPaneEl && !!active && editorPaneEl.contains(active),
 		};
@@ -2329,6 +2330,7 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 			showTabs: settings.showTabs,
 			showEditorToolbar: settings.showEditorToolbar,
 			previewFullWidth: settings.previewFullWidth,
+			withoutAccelerators: shortcutRecording.active,
 		});
 		void installAppMenu(model, runMenuAction, () => isFocused);
 	});
