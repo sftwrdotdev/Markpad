@@ -711,12 +711,8 @@
 		<div class="setting-item">
 			<label for="appearance-theme">{t(row.labelKey, settings.language)}</label>
 			{#if theme.startsWith('vscode:')}
-				<button
-					class="delete-theme"
-					title={t('settings.deleteSelectedTheme', settings.language)}
-					aria-label={t('settings.deleteSelectedTheme', settings.language)}
-					onclick={() => deleteTheme(theme.replace('vscode:', ''))}>
-					<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>
+				<button class="delete-theme" onclick={() => deleteTheme(theme.replace('vscode:', ''))}>
+					{t('settings.deleteSelectedTheme', settings.language)}
 				</button>
 			{/if}
 			<div class="select-wrapper">
@@ -2068,24 +2064,19 @@
 
 	/* Deletes the imported theme the picker shows; only there while one is. */
 	.delete-theme {
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		width: 26px;
-		height: 26px;
+		margin-right: 10px;
 		padding: 0;
 		border: none;
-		border-radius: 4px;
-		margin-right: 6px;
-		flex-shrink: 0;
 		background: transparent;
-		color: var(--color-fg-muted);
+		color: var(--color-danger-fg);
+		font-size: 12px;
+		white-space: nowrap;
+		flex-shrink: 0;
 		cursor: pointer;
 	}
 
 	.delete-theme:hover {
-		background: var(--color-neutral-muted);
-		color: var(--color-danger-fg);
+		text-decoration: underline;
 	}
 
 	.toolbar-settings {

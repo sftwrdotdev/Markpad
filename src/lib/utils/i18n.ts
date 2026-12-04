@@ -217,7 +217,7 @@ const en = {
         import: 'Import',
         importing: 'Importing...',
         browseThemes: 'Browse themes',
-        deleteSelectedTheme: 'Delete selected theme',
+        deleteSelectedTheme: 'Delete theme',
         vsCodeThemes: 'VS Code Themes',
         language: 'Language',
         highlightColor: 'Text Highlight Color',

@@ -145,7 +145,7 @@ export default {
         import: '匯入',
         importing: '匯入中...',
         browseThemes: '瀏覽佈景主題',
-        deleteSelectedTheme: '刪除所選佈景主題',
+        deleteSelectedTheme: '刪除佈景主題',
         vsCodeThemes: 'VS Code 佈景主題',
         language: '語言',
         highlightColor: '高亮顏色',

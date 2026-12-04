@@ -138,7 +138,7 @@ export default {
         import: '导入',
         importing: '导入中...',
         browseThemes: '浏览主题',
-        deleteSelectedTheme: '删除所选主题',
+        deleteSelectedTheme: '删除主题',
         vsCodeThemes: 'VS Code 主题',
         language: '语言',
         highlightColor: '文本高亮颜色',
