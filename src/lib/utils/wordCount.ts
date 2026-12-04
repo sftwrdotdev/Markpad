@@ -47,17 +47,14 @@ export function documentCounts(source: string): DocumentCounts {
 }
 
 /**
- * Whether the preview pane shows its own count. It has its own setting: the
- * editor's status bar and word count belong to the editor. In split view the
- * preview steps aside only when the editor's status bar already shows a count,
- * so the count appears once, and still appears when only the preview asked
- * for it. Zen mode hides it, as it hides the editor's status bar.
+ * Whether the preview pane shows its own count: whenever the preview is on
+ * screen and its setting is on, split view included. The editor's status bar
+ * and word count are the editor's, and do not reach it. Zen mode hides it, as
+ * it hides the editor's status bar.
  */
 export function previewShowsCount(
-	settings: { previewWordCount: boolean; zenMode: boolean; statusBar: boolean; wordCount: boolean },
-	panes: { editor: boolean; preview: boolean },
+	settings: { previewWordCount: boolean; zenMode: boolean },
+	previewShown: boolean,
 ): boolean {
-	if (!panes.preview || !settings.previewWordCount || settings.zenMode) return false;
-	const editorShowsCount = panes.editor && settings.statusBar && settings.wordCount;
-	return !editorShowsCount;
+	return previewShown && settings.previewWordCount && !settings.zenMode;
 }

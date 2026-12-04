@@ -320,7 +320,7 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 	const previewCounts = followPreviewCounts(
 		() => rawContent,
 		() => tabManager.activeTabId,
-		() => previewShowsCount(settings, { editor: hasEditorPane, preview: hasPreviewPane }),
+		() => previewShowsCount(settings, hasPreviewPane),
 	);
 	let frontMatterInfo = $derived(parseFrontMatter(rawContent));
 

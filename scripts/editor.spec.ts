@@ -74,27 +74,17 @@ describe('word count', () => {
 // #954: the count lived only in the editor's status bar, so reading mode had
 // none. The preview has its own setting for it.
 describe('word count in the preview', () => {
-	const on = { previewWordCount: true, zenMode: false, statusBar: true, wordCount: false };
-	const reading = { editor: false, preview: true };
-	const split = { editor: true, preview: true };
-	const editing = { editor: true, preview: false };
+	const on = { previewWordCount: true, zenMode: false };
 
-	test('reading mode shows the count when the preview setting is on', () => {
-		assert.equal(previewShowsCount(on, reading), true);
-		assert.equal(previewShowsCount({ ...on, previewWordCount: false }, reading), false);
-		// The editor's own settings do not reach it.
-		assert.equal(previewShowsCount({ ...on, statusBar: false }, reading), true);
-	});
-
-	test('split view shows the count once: in the editor if it has one, else in the preview', () => {
-		assert.equal(previewShowsCount({ ...on, wordCount: true }, split), false);
-		assert.equal(previewShowsCount(on, split), true);
-		assert.equal(previewShowsCount({ ...on, wordCount: true, statusBar: false }, split), true);
+	test('the preview shows the count whenever it is on screen and its setting is on', () => {
+		// Reading mode and split view alike: the setting is the preview's own.
+		assert.equal(previewShowsCount(on, true), true);
+		assert.equal(previewShowsCount({ ...on, previewWordCount: false }, true), false);
 	});
 
 	test('no preview on screen, or zen mode, means no preview count', () => {
-		assert.equal(previewShowsCount(on, editing), false);
-		assert.equal(previewShowsCount({ ...on, zenMode: true }, reading), false);
+		assert.equal(previewShowsCount(on, false), false);
+		assert.equal(previewShowsCount({ ...on, zenMode: true }, true), false);
 	});
 
 	test('the preview counts the markdown source, as the editor does', () => {
