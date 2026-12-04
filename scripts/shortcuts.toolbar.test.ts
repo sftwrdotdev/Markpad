@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
-import { DEFAULT_EDITOR_TOOLBAR_ORDER, getEditorToolbarAdjacentMove, getEditorToolbarReorderMove, getEditorToolbarTools, getVisibleEditorToolbarTools, INLINE_WRAP_TOOL_IDS, inlineWrapEdit, inlineWrapSelectionAfter, type InlineWrapToolId, LINE_MARKER_TOOL_IDS, type LineMarkerToolId, normalizeEditorToolbarHidden, normalizeEditorToolbarOrder, toggleCallout, toggleInlineWrap, toggleLineMarker } from '../src/lib/utils/editorToolbar.js';
+import { DEFAULT_EDITOR_TOOLBAR_ORDER, getEditorToolbarAdjacentMove, getEditorToolbarReorderMove, getEditorToolbarTools, getVisibleEditorToolbarTools, INLINE_WRAP_TOOL_IDS, inlineWrapEdit, inlineWrapSelectionAfter, type InlineWrapToolId, LINE_MARKER_TOOL_IDS, type LineMarkerToolId, normalizeEditorToolbarHidden, normalizeEditorToolbarOrder, CALLOUT_TYPES, toggleCallout, toggleInlineWrap, toggleLineMarker } from '../src/lib/utils/editorToolbar.js';
 import { DEFAULT_TITLEBAR_TOOLBAR_ORDER, getConfiguredTitlebarToolbarIds, getTitlebarToolbarActions, getTitlebarToolbarAdjacentMove, getTitlebarToolbarReorderMove, normalizeTitlebarToolbarHidden, normalizeTitlebarToolbarOrder, normalizeTitlebarToolbarPlacement, viewModeOf, visibleTitlebarActionIds } from '../src/lib/utils/titlebarToolbar.js';
 
 describe('editor toolbar', () => {
@@ -247,6 +247,14 @@ describe('editor toolbar', () => {
 		assert.deepEqual(toggleCallout(['> [!note]', 'alpha']), ['> [!note]', '> > [!note]', '> alpha']);
 		// Two callouts in a row are two blocks: the second head keeps its `>`.
 		assert.deepEqual(toggleCallout(['> [!note]', '> [!warning]', '> beta']), ['> [!note]', '> > [!note]', '> > [!warning]', '> > beta']);
+	});
+
+	test('the callout button wraps in the type picked, and a picked type retypes a callout', () => {
+		assert.deepEqual(toggleCallout(['alpha'], 'warning'), ['> [!warning]', '> alpha']);
+		// Another type keeps the fold sign, the title and the body.
+		assert.deepEqual(toggleCallout(['> [!note]- Careful', '> alpha'], 'tip'), ['> [!tip]- Careful', '> alpha']);
+		// The same type unwraps, whatever case the source wrote it in.
+		assert.deepEqual(toggleCallout(['> [!TIP]', '> alpha'], 'tip'), ['alpha']);
 	});
 
 	test('a selection that mixes marker types converges on the toggled one', () => {

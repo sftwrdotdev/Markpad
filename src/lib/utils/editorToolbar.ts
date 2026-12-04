@@ -151,23 +151,36 @@ export type LineMarkerToolId = keyof typeof LINE_MARKERS;
 const CALLOUT_HEAD = /^>[ \t]?\[![\w-]+\][+-]?(?:[ \t]+|$)/;
 
 /**
- * Wraps the selected lines in a `> [!note]` callout, or unwraps a selection
- * that already is one.
+ * The callout types the preview draws with an icon of their own, in the order
+ * the toolbar lists them. `CALLOUT_ICON_TYPES` in `markdown.ts` is the same
+ * set; a test holds the two together.
+ */
+export const CALLOUT_TYPES = ['note', 'info', 'todo', 'tip', 'important', 'warning', 'caution', 'faq', 'question', 'example'] as const;
+export type CalloutType = (typeof CALLOUT_TYPES)[number];
+
+/**
+ * Wraps the selected lines in a `> [!type]` callout (`note` when no type is
+ * given), or unwraps a selection that already is one. A type picked from the
+ * toolbar's list that differs from the callout's own changes its type
+ * instead, keeping its fold sign and title; with no type (the shortcut, the
+ * menu) any callout unwraps.
  *
  * The callout is written without `+` or `-`, so it renders open and cannot be
  * folded; adding the sign by hand makes it foldable (#1073). Any title after
  * the head survives an unwrap as a line of its own.
  */
-export function toggleCallout(lines: readonly string[]): string[] {
+export function toggleCallout(lines: readonly string[], type?: string): string[] {
 	const [head = '', ...body] = lines;
 	// A body line that is itself a callout head means the selection is two
 	// callouts, and stripping its `>` would turn the second into plain text.
 	if (CALLOUT_HEAD.test(head) && body.every((line) => line.startsWith('>') && !CALLOUT_HEAD.test(line))) {
+		const current = /\[!([\w-]+)\]/.exec(head)![1];
+		if (type && current.toLowerCase() !== type) return [head.replace(/\[![\w-]+\]/, `[!${type}]`), ...body];
 		const title = head.replace(CALLOUT_HEAD, '');
 		const unquoted = body.map((line) => line.replace(/^>[ \t]?/, ''));
 		return title ? [title, ...unquoted] : unquoted.length > 0 ? unquoted : [''];
 	}
-	return ['> [!note]', ...lines.map((line) => (line.trim() ? `> ${line}` : '>'))];
+	return [`> [!${type ?? 'note'}]`, ...lines.map((line) => (line.trim() ? `> ${line}` : '>'))];
 }
 
 export const LINE_MARKER_TOOL_IDS = Object.keys(LINE_MARKERS) as LineMarkerToolId[];

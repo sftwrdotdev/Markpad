@@ -774,6 +774,10 @@
 	export function runEditorAction(actionId: string, payload?: any) {
 		if (!editor) return;
 		editor.focus();
+		if (actionId === 'fmt-callout' && typeof payload?.type === 'string') {
+			transformSelectedLines('fmt-callout', (lines) => toggleCallout(lines, payload.type));
+			return;
+		}
 		if (actionId === 'insert-table-grid' && payload && typeof payload === 'object') {
 			insertTableCustom(payload.rows ?? 2, payload.cols ?? 3);
 			return;
