@@ -6,6 +6,7 @@ import { afterAll, describe, onTestFinished, test } from 'vitest';
 import { getSupportedLanguages, type TranslationKey } from '../src/lib/utils/i18n.js';
 import { translations } from './allTranslations.js';
 import { readSource } from './sourceTree.js';
+import { runeProps } from './runeProps.svelte.js';
 import { updatedEditorOptions } from '../src/lib/utils/editorOptions.js';
 
 // Plain TypeScript, no runes: safe to import statically, unlike the store below.
@@ -1236,7 +1237,7 @@ describe('settings panes', async () => {
 	test('the settings panes were actually read', () => {
 		// Every assertion below is vacuous if the panes were empty, and the label
 		// one matters most for the preview pane.
-		assert.deepEqual(Object.keys(SETTINGS_PANES).sort(), ['appearance', 'editor', 'files', 'preview']);
+		assert.deepEqual(Object.keys(SETTINGS_PANES).sort(), ['appearance', 'colors', 'editor', 'files', 'preview']);
 		assert.ok(allRows.length > 25, `found ${allRows.length} rows`);
 		assert.deepEqual(ids('preview'), [
 			'preview-max-width',
@@ -1249,6 +1250,7 @@ describe('settings panes', async () => {
 			'preview-annotations',
 			'preview-table-breakout',
 			'preview-table-scroll',
+			'preview-table-zebra',
 			'preview-newline-breaks',
 		]);
 	});
@@ -1455,7 +1457,8 @@ describe('settings search', async () => {
 		shortcut.click();
 		await new Promise((resolve) => setTimeout(resolve, 0));
 		flushSync();
-		assert.match(document.activeElement?.getAttribute('data-search-target') ?? '', /^shortcut-/);
+		// The row's record button takes focus, as a row's checkbox or select does.
+		assert.match(document.activeElement?.closest('[data-search-target]')?.getAttribute('data-search-target') ?? '', /^shortcut-/);
 		query('shortcuts');
 		await choose('Shortcuts');
 		assert.ok(target.querySelector('.shortcut-row'));
@@ -1579,5 +1582,119 @@ describe('settings row layout', async () => {
 				.map((control) => `${pane} / ${label}: ${describeEl(control)}`),
 		);
 		assert.deepEqual(buried, [], 'a sized control must be a direct child of its .setting-item');
+	});
+});
+
+describe('recording a shortcut', async () => {
+	const { mount, unmount } = await import('svelte');
+	const { default: Settings } = await import('../src/lib/components/Settings.svelte');
+	const { settings } = await import('../src/lib/stores/settings.svelte.js');
+	const { shortcutRecording } = await import('../src/lib/stores/shortcutRecording.svelte.js');
+
+	async function openShortcuts() {
+		const previousBridge = (window as any).__TAURI_INTERNALS__;
+		const previousLanguage = settings.language;
+		const previousOs = settings.osType;
+		(window as any).__TAURI_INTERNALS__ = {
+			invoke: async (cmd: string) => cmd === 'get_system_fonts' || cmd === 'get_saved_vscode_themes' ? [] : cmd === 'plugin:app|version' ? '1.0' : 'macos',
+			transformCallback: () => 0,
+		};
+		settings.setLanguage('en');
+		settings.osType = 'macos';
+		settings.resetAllShortcuts();
+		const target = document.body.appendChild(document.createElement('div'));
+		let closed = false;
+		const props = runeProps({ show: true, onclose: () => { closed = true; } });
+		const app = mount(Settings, { target, props, intro: false });
+		onTestFinished(() => {
+			unmount(app);
+			target.remove();
+			settings.resetAllShortcuts();
+			settings.setLanguage(previousLanguage);
+			settings.osType = previousOs;
+			(window as any).__TAURI_INTERNALS__ = previousBridge;
+		});
+		flushSync();
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		[...target.querySelectorAll<HTMLButtonElement>('.nav-item')].find((button) => button.textContent?.trim() === 'Shortcuts')!.click();
+		flushSync();
+		const button = (id: string) => target.querySelector<HTMLButtonElement>(`[data-record-shortcut="${id}"]`)!;
+		const row = (id: string) => button(id).closest<HTMLElement>('.shortcut-row')!;
+		const press = (init: KeyboardEventInit) => {
+			(document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init }));
+			flushSync();
+		};
+		return { target, button, row, press, props, closed: () => closed };
+	}
+
+	test('click a chord, press a new one, and it is saved and shown', async () => {
+		const { button, press } = await openShortcuts();
+		button('file-open').click();
+		flushSync();
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		assert.equal(shortcutRecording.active, true);
+		assert.match(button('file-open').textContent!, /Press a shortcut/);
+		// A modifier on its own keeps waiting.
+		press({ key: 'Meta', code: 'MetaLeft', metaKey: true });
+		assert.equal(shortcutRecording.active, true);
+		press({ key: 'j', code: 'KeyJ', metaKey: true, altKey: true });
+		assert.equal(shortcutRecording.active, false);
+		assert.deepEqual(settings.shortcutOverrides['file-open'], ['Mod+Alt+J']);
+		assert.equal(button('file-open').textContent!.trim(), 'Cmd+Opt+J');
+	});
+
+	test('a chord another command has is refused with its name', async () => {
+		const { button, row, press } = await openShortcuts();
+		button('file-open').click();
+		flushSync();
+		press({ key: 's', code: 'KeyS', metaKey: true });
+		assert.equal(settings.shortcutOverrides['file-open'], undefined);
+		assert.match(row('file-open').querySelector('.shortcut-conflict')!.textContent!, /Already used by Save/);
+		assert.equal(shortcutRecording.active, true);
+	});
+
+	test('× clears the chord and records at once; Esc then leaves it cleared and Settings open', async () => {
+		const { row, press, closed } = await openShortcuts();
+		row('file-open').querySelector<HTMLButtonElement>('button[aria-label="Clear shortcut"]')!.click();
+		flushSync();
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		assert.deepEqual(settings.shortcutOverrides['file-open'], []);
+		assert.equal(shortcutRecording.active, true);
+		press({ key: 'Escape', code: 'Escape' });
+		assert.equal(shortcutRecording.active, false);
+		assert.equal(closed(), false, 'Esc while recording closed Settings');
+		assert.match(row('file-open').textContent!, /None/);
+	});
+
+	test('reset gives the default back', async () => {
+		const { button, row } = await openShortcuts();
+		settings.setShortcut('file-open', ['Mod+Alt+J']);
+		flushSync();
+		row('file-open').querySelector<HTMLButtonElement>('button[aria-label="Reset to default"]')!.click();
+		flushSync();
+		assert.equal(settings.shortcutOverrides['file-open'], undefined);
+		assert.equal(button('file-open').textContent!.trim(), 'Cmd+O');
+	});
+
+	test('closing Settings while recording gives the keyboard back', async () => {
+		const { button, props } = await openShortcuts();
+		button('file-open').click();
+		flushSync();
+		assert.equal(shortcutRecording.active, true);
+		// jsdom has no Web Animations; the modal's outro asks for one.
+		const previousAnimate = Element.prototype.animate;
+		Element.prototype.animate = function () {
+			return { cancel() {}, finish() {}, onfinish: null, finished: Promise.resolve(), currentTime: 0 } as unknown as Animation;
+		};
+		onTestFinished(() => { Element.prototype.animate = previousAnimate; });
+		props.show = false;
+		flushSync();
+		assert.equal(shortcutRecording.active, false);
+	});
+
+	test('rows the user cannot rebind have no recorder', async () => {
+		const { target } = await openShortcuts();
+		assert.equal(target.querySelector('[data-record-shortcut="edit-cut"]'), null);
+		assert.ok(target.querySelector('[data-record-shortcut="fmt-bold"]'));
 	});
 });

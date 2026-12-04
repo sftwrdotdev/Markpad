@@ -34,6 +34,7 @@ const BASE_TOOLBAR_TOOLS: ReadonlyArray<Omit<EditorToolbarTool, 'shortcut'>> = [
 	{ id: 'fmt-inline-code', label: '`', labelKey: 'menu.inlineCode', group: 'inline' },
 	{ id: 'fmt-code-block', label: '{}', labelKey: 'menu.codeBlock', group: 'block' },
 	{ id: 'fmt-quote', label: '>', labelKey: 'menu.quote', group: 'block' },
+	{ id: 'fmt-callout', label: '[!]', labelKey: 'menu.insertCallout', group: 'block' },
 	{ id: 'fmt-heading-1', label: 'H1', labelKey: 'menu.heading1', group: 'block' },
 	{ id: 'fmt-heading-2', label: 'H2', labelKey: 'menu.heading2', group: 'block' },
 	{ id: 'fmt-heading-3', label: 'H3', labelKey: 'menu.heading3', group: 'block' },
@@ -145,6 +146,67 @@ const LINE_MARKERS = {
 } satisfies Record<string, LineMarker>;
 
 export type LineMarkerToolId = keyof typeof LINE_MARKERS;
+
+/** A callout's first line: `> [!type]`, an optional fold sign, then its title. */
+const CALLOUT_HEAD = /^>[ \t]?\[![\w-]+\][+-]?(?:[ \t]+|$)/;
+
+/**
+ * The callout types the preview draws with an icon of their own, in the order
+ * the toolbar lists them. `CALLOUT_ICON_TYPES` in `markdown.ts` is the same
+ * set; a test holds the two together.
+ */
+export const CALLOUT_TYPES = ['note', 'info', 'todo', 'tip', 'important', 'warning', 'caution', 'faq', 'question', 'example'] as const;
+export type CalloutType = (typeof CALLOUT_TYPES)[number];
+
+/**
+ * Wraps the selected lines in a `> [!type]` callout (`note` when no type is
+ * given), or unwraps a selection that already is one. A type picked from the
+ * toolbar's list that differs from the callout's own changes its type
+ * instead, keeping its fold sign and title; with no type (the shortcut, the
+ * menu) any callout unwraps.
+ *
+ * The callout is written without `+` or `-`, so it renders open and cannot be
+ * folded; adding the sign by hand makes it foldable (#1073). Any title after
+ * the head survives an unwrap as a line of its own.
+ */
+export function toggleCallout(lines: readonly string[], type?: string): string[] {
+	const [head = '', ...body] = lines;
+	// A body line that is itself a callout head means the selection is two
+	// callouts, and stripping its `>` would turn the second into plain text.
+	if (CALLOUT_HEAD.test(head) && body.every((line) => line.startsWith('>') && !CALLOUT_HEAD.test(line))) {
+		const current = /\[!([\w-]+)\]/.exec(head)![1];
+		if (type && current.toLowerCase() !== type) return [head.replace(/\[![\w-]+\]/, `[!${type}]`), ...body];
+		const title = head.replace(CALLOUT_HEAD, '');
+		const unquoted = body.map((line) => line.replace(/^>[ \t]?/, ''));
+		return title ? [title, ...unquoted] : unquoted.length > 0 ? unquoted : [''];
+	}
+	return [`> [!${type ?? 'note'}]`, ...lines.map((line) => (line.trim() ? `> ${line}` : '>'))];
+}
+
+/**
+ * The lines the callout button acts on, as 1-based line numbers: the selected
+ * lines, grown to the whole callout when they sit inside one. Without this a
+ * caret on a callout's body line hands `toggleCallout` a quoted line with no
+ * `[!type]` head, and it wraps a second callout around it instead of changing
+ * or removing the one that is there. `lineAt` is null past either end.
+ */
+export function calloutLineRange(lineAt: (line: number) => string | null, start: number, end: number): [number, number] {
+	const quoted = (line: number) => (lineAt(line) ?? '').startsWith('>');
+	const isHead = (line: number) => CALLOUT_HEAD.test(lineAt(line) ?? '');
+	for (let line = start; line <= end; line++) {
+		// Not all quoted, or a second callout starts inside: the selection is
+		// already what the user means.
+		if (!quoted(line) || (line > start && isHead(line))) return [start, end];
+	}
+	let head = start;
+	while (!isHead(head)) {
+		if (!quoted(head - 1)) return [start, end];
+		head--;
+	}
+	let last = end;
+	while (quoted(last + 1) && !isHead(last + 1)) last++;
+	return [head, last];
+}
 
 export const LINE_MARKER_TOOL_IDS = Object.keys(LINE_MARKERS) as LineMarkerToolId[];
 

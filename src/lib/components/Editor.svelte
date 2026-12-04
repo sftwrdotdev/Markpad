@@ -9,6 +9,8 @@
 		inlineWrapEdit,
 		inlineWrapSelectionAfter,
 		toggleLineMarker,
+		toggleCallout,
+		calloutLineRange,
 		type InlineWrapToolId,
 		type LineMarkerToolId,
 	} from '../utils/editorToolbar.js';
@@ -302,18 +304,24 @@
 	const transformSelectedLines = (
 		source: string,
 		transform: (lines: string[]) => string[],
+		widen?: (lineAt: (line: number) => string | null, start: number, end: number) => [number, number],
 	) => {
 		const selection = editor.getSelection();
 		const model = editor.getModel();
 		if (!selection || !model) return;
 
+		let startLine = selection.startLineNumber;
 		let endLine = selection.endLineNumber;
 		if (selection.endColumn === 1 && endLine > selection.startLineNumber) {
 			endLine -= 1;
 		}
+		if (widen) {
+			const count = model.getLineCount();
+			[startLine, endLine] = widen((line) => (line >= 1 && line <= count ? model.getLineContent(line) : null), startLine, endLine);
+		}
 
 		const range = new monaco.Range(
-			selection.startLineNumber,
+			startLine,
 			1,
 			endLine,
 			model.getLineMaxColumn(endLine),
@@ -334,6 +342,10 @@
 	// renders, so a list toggle cannot forget to displace a competing marker.
 	const toggleLineMarkerTool = (id: LineMarkerToolId) => {
 		transformSelectedLines(id, (lines) => toggleLineMarker(id, lines));
+	};
+
+	const toggleCalloutTool = () => {
+		transformSelectedLines('fmt-callout', toggleCallout, calloutLineRange);
 	};
 
 	// Enter, Tab, Shift+Tab and the two Mod+Enter keys: utils/editorKeyHandlers.ts.
@@ -368,6 +380,7 @@
 				toggleInlineWrapTool,
 				toggleTagFormat,
 				toggleLineMarkerTool,
+				toggleCalloutTool,
 				wrapAsCodeBlock,
 				insertLink,
 				insertSimpleTable,
@@ -768,6 +781,10 @@
 	export function runEditorAction(actionId: string, payload?: any) {
 		if (!editor) return;
 		editor.focus();
+		if (actionId === 'fmt-callout' && typeof payload?.type === 'string') {
+			transformSelectedLines('fmt-callout', (lines) => toggleCallout(lines, payload.type), calloutLineRange);
+			return;
+		}
 		if (actionId === 'insert-table-grid' && payload && typeof payload === 'object') {
 			insertTableCustom(payload.rows ?? 2, payload.cols ?? 3);
 			return;

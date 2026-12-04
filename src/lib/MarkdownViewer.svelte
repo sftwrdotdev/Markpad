@@ -38,6 +38,7 @@ import { createColdEnrichmentRestore } from './sessions/coldEnrichmentRestore.js
 	import { editorReadOnly } from './utils/editorOptions.js';
 	import { viewModeOf } from './utils/titlebarToolbar.js';
 	import { buildMenuModel, installAppMenu, type MenuAction } from './utils/appMenu.js';
+	import { shortcutRecording } from './stores/shortcutRecording.svelte.js';
 	import ZoomOverlay from './components/ZoomOverlay.svelte';
 import { MARKDOWN_OPEN_FILTERS } from './utils/markdownLinks.js';
 import {
@@ -55,8 +56,10 @@ import { stampImageGeneration } from './utils/markdown.js';
 import { refreshesPreviewCache } from './utils/previewRefresh.js';
 import {
 	revealFold,
+	setAllFolds,
 	toggleFold,
 	toggleFoldFromClick,
+	toggleFoldRecursive,
 	type FoldHost,
 } from './utils/foldState.js';
 import { dropPaneFor, dropZoneLabel, handleDrop } from './utils/fileDrop.js';
@@ -423,6 +426,8 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 	});
 
 	import { followTheme } from './utils/themeEffect.svelte.js';
+	import { followColors, systemDarkQuery } from './utils/colorsEffect.svelte.js';
+	import { themeColorKey } from './utils/themeColorSlots.js';
 
 	onMount(() => {
 		// Clear the forced background color from app.html
@@ -453,6 +458,26 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 			console.error("Failed to load vscode theme", e);
 			settings.theme = 'system';
 		},
+	});
+
+	const prefersDarkColors = systemDarkQuery();
+	followColors(() => ({
+		overrides: settings.themeColorOverrides[themeColorKey(settings.theme, prefersDarkColors.current)] ?? {},
+		coloredHeadings: settings.coloredHeadings,
+		headings: [settings.headingColor1, settings.headingColor2, settings.headingColor3, settings.headingColor4, settings.headingColor5, settings.headingColor6],
+	}));
+
+	// The gutters are drawn by the enrichment pass, so a toggle needs one more
+	// whole-article pass. The first run is skipped: the first enrichment of each
+	// host already reads the setting.
+	let appliedLineNumbers = settings.codeLineNumbers;
+	$effect(() => {
+		const on = settings.codeLineNumbers;
+		if (on === appliedLineNumbers) return;
+		appliedLineNumbers = on;
+		untrack(() => {
+			if (markdownBody) renderRichContent();
+		});
 	});
 
 	let tooltip = $state({ show: false, text: '', shortcut: '', html: '', isFootnote: false, x: 0, y: 0, align: 'top' as 'top' | 'right' | 'left' | 'below' });
@@ -1122,6 +1147,8 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 		await renderRichContentInto({
 			roots: targets,
 			mermaidTheme: currentMermaidTheme(),
+			// Untracked: this runs inside the patch effect, which a toggle must not re-run.
+			lineNumbers: untrack(() => settings.codeLineNumbers),
 			onCopyCode: (code, label) => {
 				commands.clipboardWriteText(code.replace(/\n$/, ''))
 					.then(() => flashCopiedLabel(label))
@@ -1559,7 +1586,7 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 		if (handleInlineCodeCopyClick(e, (text) => commands.clipboardWriteText(text))) return;
 		return handlePreviewClick(e, {
 			hideTooltip: () => { tooltip.show = false; },
-			toggleFold: (target) => toggleFoldFromClick(foldHost, target),
+			toggleFold: (target, recursive) => toggleFoldFromClick(foldHost, target, recursive),
 			scrollToAnchor: (id) => scrollToAnchorWhenReady(id),
 			opensInNewTab: (event) => opensInNewTab(settings.osType, event, settings.linksOpenInNewTab),
 			openInNewTab: openMarkdownTargetInNewTab,
@@ -2248,7 +2275,7 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 			osType: settings.osType,
 			isSplit: !!tabManager.activeTab?.isSplit,
 			overlayOpen: showSettings || modalState.show || promptModal.show || openFilePicker.state.show || showHome,
-			dialogOpen: modalState.show || promptModal.show || openFilePicker.state.show,
+			dialogOpen: modalState.show || promptModal.show || openFilePicker.state.show || shortcutRecording.active,
 			isEditing,
 			editorHasFocus: !!editorPaneEl && !!active && editorPaneEl.contains(active),
 		};
@@ -2276,6 +2303,7 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 		exportAsPdf,
 		openFileLocation,
 		triggerFindAction,
+		setAllFolds: (collapsed) => setAllFolds(foldHost, collapsed),
 	});
 
 	function runViewerCommand(command: ViewerCommand) {
@@ -2305,6 +2333,7 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 			showTabs: settings.showTabs,
 			showEditorToolbar: settings.showEditorToolbar,
 			previewFullWidth: settings.previewFullWidth,
+			withoutAccelerators: shortcutRecording.active,
 		});
 		void installAppMenu(model, runMenuAction, () => isFocused);
 	});
@@ -2950,6 +2979,7 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 									class:toc-in-gutter={settings.showToc && !settings.pinnedToc && !isOverhanging}
 									class:table-breakout={settings.previewTableBreakout}
 									class:table-fit={!settings.previewTableScroll}
+									class:table-plain={!settings.previewTableZebra}
 									class:soft-breaks={!settings.previewNewlineBreaks}
 									onscroll={handleScroll}
 									onclick={handleLinkClick}
@@ -3153,7 +3183,7 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 										previewRevision={previewPatch.revision}
 										onBeforeJump={pushScrollHistory} 
 										{foldOverrides} 
-										ontoggleFold={(key: string) => toggleFold(foldHost, key)} 
+										ontoggleFold={(key: string, recursive: boolean) => (recursive ? toggleFoldRecursive : toggleFold)(foldHost, key)} 
 										oncopyref={(text: string, slug: string) => copyHeadingReference(text, slug)}
 										onjump={(id: string, text: string, sourceLine: RendererLine | null) => {
 											// A floating outline that is covering the text has done its

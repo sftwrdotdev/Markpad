@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { fly } from 'svelte/transition';
-	import { getVisibleEditorToolbarTools, type EditorToolbarTool } from '../utils/editorToolbar.js';
+	import { CALLOUT_TYPES, getVisibleEditorToolbarTools, type EditorToolbarTool } from '../utils/editorToolbar.js';
 	import { settings } from '../stores/settings.svelte.js';
 	import { t } from '../utils/i18n.js';
 
@@ -27,6 +27,7 @@
 	let containerWidth = $state(800);
 	let overflowMenuOpen = $state(false);
 	let tablePickerOpen = $state(false);
+	let calloutPickerOpen = $state(false);
 
 	let hoverRows = $state(0);
 	let hoverCols = $state(0);
@@ -68,7 +69,7 @@
 	}
 
 	function handleMouseEnter(e: MouseEvent, tool: EditorToolbarTool) {
-		if (tool.id === 'insert-table-simple' && tablePickerOpen) return;
+		if ((tool.id === 'insert-table-simple' && tablePickerOpen) || (tool.id === 'fmt-callout' && calloutPickerOpen)) return;
 		onshowTooltip?.(e, toolName(tool), getShortcutText(tool), 'below');
 	}
 
@@ -86,6 +87,9 @@
 		}
 		if (tablePickerOpen && containerEl && !containerEl.contains(e.target as Node)) {
 			tablePickerOpen = false;
+		}
+		if (calloutPickerOpen && containerEl && !containerEl.contains(e.target as Node)) {
+			calloutPickerOpen = false;
 		}
 	}
 
@@ -117,6 +121,8 @@
 		<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="m10 10-2 2 2 2"/><path d="m14 10 2 2-2 2"/></svg>
 	{:else if toolId === 'fmt-quote'}
 		<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M4.5 6H10v6.5C10 16 7.5 18 4 18v-2.5c2 0 3.5-1 3.5-3H4.5V6zM14.5 6H20v6.5C20 16 17.5 18 14 18v-2.5c2 0 3.5-1 3.5-3h-3V6z"/></svg>
+	{:else if toolId === 'fmt-callout'}
+		<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4v16"/><rect x="8" y="4" width="12" height="16" rx="2"/><line x1="14" x2="14" y1="8" y2="12"/><line x1="14" x2="14.01" y1="16" y2="16"/></svg>
 	{:else if toolId === 'fmt-heading-1'}
 		<svg width="15" height="15" viewBox="0 0 24 24"><text x="2" y="15" font-family="system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-weight="700" font-size="12" fill="currentColor">H</text><text x="12" y="17" font-family="system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-weight="700" font-size="9" fill="currentColor">1</text></svg>
 	{:else if toolId === 'fmt-heading-2'}
@@ -134,6 +140,38 @@
 	{:else if toolId === 'insert-table-simple'}
 		<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 9h18"/><path d="M3 15h18"/><path d="M9 3v18"/><path d="M15 3v18"/></svg>
 	{/if}
+{/snippet}
+
+{#snippet renderCalloutPopover()}
+	<!-- Every type the preview draws with its own icon. The names are the
+	     Markdown keywords, as the rendered callout titles them by default. -->
+	<div
+		class="table-grid-popover callout-type-popover"
+		role="menu"
+		tabindex="-1"
+		aria-label={t('menu.insertCallout', settings.language)}
+		transition:fly={{ y: 5, duration: 150 }}
+		onkeydown={(e) => { if (e.key === 'Escape') calloutPickerOpen = false; }}
+		onclick={(e) => e.stopPropagation()}>
+		<div class="table-grid-header">
+			<span class="table-grid-title">{t('menu.insertCallout', settings.language)}</span>
+		</div>
+		{#each CALLOUT_TYPES as type (type)}
+			<button
+				type="button"
+				role="menuitem"
+				class="overflow-menu-item callout-type-item"
+				data-callout-type={type}
+				onclick={() => {
+					calloutPickerOpen = false;
+					onaction('fmt-callout', { type });
+				}}>
+				<span class="callout-type-swatch markdown-alert-{type}"></span>
+				<span class="overflow-item-name">{type.charAt(0).toUpperCase() + type.slice(1)}</span>
+				<span class="overflow-item-shortcut">[!{type}]</span>
+			</button>
+		{/each}
+	</div>
 {/snippet}
 
 {#snippet renderTableGridPopover()}
@@ -217,6 +255,33 @@
 						{@render renderTableGridPopover()}
 					{/if}
 				</div>
+			{:else if tool.id === 'fmt-callout'}
+				<div class="table-picker-wrapper">
+					<button
+						type="button"
+						class="toolbar-btn"
+						class:active={calloutPickerOpen}
+						aria-haspopup="menu"
+						aria-expanded={calloutPickerOpen}
+						aria-label={getShortcutText(tool) ? `${toolName(tool)} (${getShortcutText(tool)})` : toolName(tool)}
+						onmouseenter={(e) => handleMouseEnter(e, tool)}
+						onmouseleave={() => onhideTooltip?.()}
+						onfocus={(e) => handleMouseEnter(e as unknown as MouseEvent, tool)}
+						onblur={() => onhideTooltip?.()}
+						onclick={(e) => {
+							e.stopPropagation();
+							onhideTooltip?.();
+							calloutPickerOpen = !calloutPickerOpen;
+							tablePickerOpen = false;
+							overflowMenuOpen = false;
+						}}>
+						{@render renderToolIcon(tool.id)}
+					</button>
+
+					{#if calloutPickerOpen}
+						{@render renderCalloutPopover()}
+					{/if}
+				</div>
 			{:else}
 				<button
 					type="button"
@@ -249,6 +314,7 @@
 						onhideTooltip?.();
 						overflowMenuOpen = !overflowMenuOpen;
 						tablePickerOpen = false;
+						calloutPickerOpen = false;
 					}}>
 					<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
 						<circle cx="12" cy="12" r="1" fill="currentColor"/>
@@ -266,14 +332,15 @@
 						onkeydown={(e) => { if (e.key === 'Escape') overflowMenuOpen = false; }}
 						onclick={(e) => e.stopPropagation()}>
 						{#each overflowTools as tool (tool.id)}
-							{#if tool.id === 'insert-table-simple'}
+							{#if tool.id === 'insert-table-simple' || tool.id === 'fmt-callout'}
 								<button
 									type="button"
 									class="overflow-menu-item"
 									onclick={(e) => {
 										e.stopPropagation();
 										overflowMenuOpen = false;
-										tablePickerOpen = true;
+										if (tool.id === 'fmt-callout') calloutPickerOpen = true;
+										else tablePickerOpen = true;
 									}}>
 									<span class="overflow-item-icon">{@render renderToolIcon(tool.id)}</span>
 									<span class="overflow-item-name">{toolName(tool)}</span>
@@ -302,6 +369,9 @@
 
 				{#if tablePickerOpen && overflowTools.some(t => t.id === 'insert-table-simple')}
 					{@render renderTableGridPopover()}
+				{/if}
+				{#if calloutPickerOpen && overflowTools.some(t => t.id === 'fmt-callout')}
+					{@render renderCalloutPopover()}
 				{/if}
 			</div>
 		{/if}
@@ -485,6 +555,34 @@
 		gap: 2px;
 		font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
 	}
+
+	.callout-type-popover {
+		gap: 0;
+		min-width: 190px;
+	}
+
+	.callout-type-popover .table-grid-header {
+		margin-bottom: 4px;
+	}
+
+	.callout-type-item {
+		width: 100%;
+	}
+
+	/* A bar in the colour the preview gives the type; types without a colour of
+	   their own fall back to the border colour. */
+	.callout-type-swatch {
+		width: 3px;
+		height: 14px;
+		border-radius: 2px;
+		flex: none;
+		background: var(--callout-swatch, var(--color-border-default));
+	}
+	.callout-type-swatch.markdown-alert-note { --callout-swatch: var(--color-accent-fg); }
+	.callout-type-swatch.markdown-alert-tip { --callout-swatch: var(--color-success-fg); }
+	.callout-type-swatch.markdown-alert-important { --callout-swatch: var(--color-done-fg); }
+	.callout-type-swatch.markdown-alert-warning { --callout-swatch: var(--color-attention-fg); }
+	.callout-type-swatch.markdown-alert-caution { --callout-swatch: var(--color-danger-fg); }
 
 	.overflow-menu-wrapper .table-grid-popover {
 		right: 0;

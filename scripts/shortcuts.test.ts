@@ -716,6 +716,18 @@ describe('macOS app menu', () => {
 		find(buildMenuModel({ ...base, language: 'zh-TW' }), '切換全螢幕');
 	});
 
+	test('Fold All and Unfold All are View menu items carrying their chords', () => {
+		// WKWebView keeps ⌘⌥- and ⌘⌥= from the page, so on macOS the menu
+		// accelerator is the only way these chords reach the preview.
+		const fold = find(buildMenuModel(base), 'Fold All');
+		const unfold = find(buildMenuModel(base), 'Unfold All');
+		assert.ok(fold.kind === 'item' && unfold.kind === 'item');
+		assert.deepEqual(fold.action, { viewer: 'fold-all' });
+		assert.deepEqual(unfold.action, { viewer: 'unfold-all' });
+		assert.equal(fold.accelerator, 'CmdOrCtrl+Alt+-');
+		assert.equal(unfold.accelerator, 'CmdOrCtrl+Alt+=');
+	});
+
 	function check(state: MenuState, text: string) {
 		const node = find(buildMenuModel(state), text);
 		assert.ok(node.kind === 'check', `${text} is not a check item`);
@@ -788,7 +800,7 @@ describe('macOS app menu', () => {
 			const formatting = flatten(buildMenuModel({ ...base, hasEditorPane })).filter(
 				(node) => node.kind === 'item' && 'editor' in node.action,
 			);
-			assert.equal(formatting.length, 15);
+			assert.equal(formatting.length, 16);
 			assert.ok(formatting.every((node) => node.kind === 'item' && node.enabled === hasEditorPane));
 		}
 	});

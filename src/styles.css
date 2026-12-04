@@ -1,5 +1,5 @@
 ::selection {
-	background-color: rgba(78, 179, 226, 0.2) !important;
+	background-color: var(--md-selection, rgba(78, 179, 226, 0.2)) !important;
 	color: inherit !important;
 }
 
@@ -562,6 +562,7 @@ body {
 }
 
 .markdown-body h1 {
+	color: var(--md-h1, var(--md-heading, inherit));
 	margin: 0.67em 0;
 	font-weight: 600;
 	padding-bottom: 0.3em;
@@ -752,7 +753,9 @@ body {
 	border-top: 1px solid var(--color-border-muted);
 }
 
-.markdown-body table tr:nth-child(2n) {
+/* `table-plain` is Preview → Alternating Table Rows off (#849), on the live
+   preview and on both exports. */
+.markdown-body:not(.table-plain) table tr:nth-child(2n) {
 	background-color: var(--color-canvas-subtle);
 }
 
@@ -891,6 +894,7 @@ body {
 
 
 .markdown-body h2 {
+	color: var(--md-h2, var(--md-heading, inherit));
 	font-weight: 600;
 	padding-bottom: 0.3em;
 	font-size: 1.5em;
@@ -898,16 +902,19 @@ body {
 }
 
 .markdown-body h3 {
+	color: var(--md-h3, var(--md-heading, inherit));
 	font-weight: 600;
 	font-size: 1.25em;
 }
 
 .markdown-body h4 {
+	color: var(--md-h4, var(--md-heading, inherit));
 	font-weight: 600;
 	font-size: 1em;
 }
 
 .markdown-body h5 {
+	color: var(--md-h5, var(--md-heading, inherit));
 	font-weight: 600;
 	font-size: 0.875em;
 }
@@ -915,11 +922,7 @@ body {
 .markdown-body h6 {
 	font-weight: 600;
 	font-size: 0.85em;
-	color: var(--md-heading, var(--color-fg-muted));
-}
-
-.markdown-body :is(h1, h2, h3, h4, h5) {
-	color: var(--md-heading, inherit);
+	color: var(--md-h6, var(--md-heading, var(--color-fg-muted)));
 }
 
 .markdown-body p {
@@ -933,7 +936,8 @@ body {
 	margin: 0;
 	padding: 0 1em;
 	color: var(--md-quote, var(--color-fg-muted));
-	border-left: 0.25em solid var(--color-border-default);
+	border-left: 0.25em solid var(--md-quote-border, var(--color-border-default));
+	background-color: var(--md-quote-bg, transparent);
 }
 
 .markdown-body ul,
@@ -1357,6 +1361,45 @@ body {
 	margin-bottom: 16px;
 }
 
+/* The gutter sits in the <pre>'s left padding. Lines must not wrap, or a
+   number would stand beside the first row of a wrapped line only and every
+   number below it would drift; the block scrolls sideways instead. */
+.markdown-body pre.has-code-gutter {
+	padding-left: 4em;
+	overflow-x: auto;
+	white-space: pre;
+}
+
+.markdown-body pre.has-code-gutter > code {
+	white-space: pre;
+}
+
+/* A sibling of the <pre> in the shell, laid over its left padding. The same
+   code font and size the preview gives the <pre> and its <code> (MarkdownViewer
+   sets both from --code-font and --code-font-size), and the same line height,
+   so each number sits on its line. Opaque, so code scrolled sideways passes
+   under it. */
+.code-gutter {
+	position: absolute;
+	z-index: 1;
+	top: 0;
+	left: 0;
+	box-sizing: border-box;
+	width: 3.5em;
+	padding: 18px 0.5em 0 0;
+	font-family: var(--code-font, Consolas, monospace);
+	font-size: var(--code-font-size, 14px);
+	line-height: 1.45;
+	text-align: right;
+	white-space: pre;
+	background-color: var(--color-canvas-subtle);
+	border-top-left-radius: 6px;
+	color: var(--md-code-line-number, var(--color-fg-muted));
+	user-select: none;
+	-webkit-user-select: none;
+	pointer-events: none;
+}
+
 
 .lang-label {
 	position: absolute;
@@ -1592,6 +1635,14 @@ body {
 		orphans: 3;
 		widows: 3;
 	}
+	/* Coloured headings are for reading on screen (#171): a PDF keeps the
+	   theme's heading colour. */
+	.markdown-body :is(h1, h2, h3, h4, h5) {
+		color: var(--md-heading, inherit);
+	}
+	.markdown-body h6 {
+		color: var(--md-heading, var(--color-fg-muted));
+	}
 	.markdown-body h1,
 	.markdown-body h2,
 	.markdown-body h3,
@@ -1644,6 +1695,7 @@ body {
 		margin: 1em 0;
 		padding: 0.15em 1em;
 		color: #333;
+		background: none;
 		border-left: 3px solid #bbb;
 	}
 	.markdown-body pre {

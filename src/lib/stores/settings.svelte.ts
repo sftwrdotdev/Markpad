@@ -1,4 +1,5 @@
 import { commands } from '../bindings.js';
+import { normalizeShortcutOverrides, setShortcutOverrideSource } from '../utils/shortcuts.js';
 import {
 	DEFAULT_EDITOR_TOOLBAR_ORDER,
 	applyEditorToolbarMove,
@@ -38,6 +39,7 @@ import {
 	normalizePreviewMaxWidth,
 } from '../utils/previewWidth.js';
 import { getSupportedLanguages, type LanguageCode, type TranslationKey } from '../utils/i18n.js';
+import { normalizeThemeColorOverrides, withThemeColor, type ThemeColorOverrides } from '../utils/themeColorSlots.js';
 
 export type OSType = 'macos' | 'windows' | 'linux' | 'unknown';
 
@@ -474,6 +476,9 @@ function installPersistedSettings<T>(target: T, entries: readonly PersistedSetti
 	});
 }
 
+/** The colours of h1 to h6 while Colored headings is on. */
+export const DEFAULT_HEADING_COLORS = ['#E36C0A', '#D99A00', '#9AA11A', '#6FB07A', '#4FA3A5', '#C16A92'] as const;
+
 export class SettingsStore {
 	minimap = $state(false);
 	wordWrap = $state('on');
@@ -502,8 +507,29 @@ export class SettingsStore {
 	previewTableBreakout = $state(false);
 	/** A table too wide to fit scrolls sideways, as on GitHub. Off, its cells break inside words so it fits. */
 	previewTableScroll = $state(true);
+	/**
+	 * Alternating row backgrounds, as on GitHub. On, so an existing install
+	 * keeps the stripes it already has. Off, every row uses the plain canvas,
+	 * which is what Obsidian shows (#849).
+	 */
+	previewTableZebra = $state(true);
 	/** A newline inside a paragraph renders as a line break. Off, it is a space, as CommonMark says (#967). */
 	previewNewlineBreaks = $state(true);
+	/**
+	 * The Theme page's colour changes, per theme (see `themeColorKey`), then
+	 * per CSS variable. A colour a theme's record does not name follows the theme.
+	 */
+	themeColorOverrides = $state<ThemeColorOverrides>({});
+	/** A gutter of line numbers beside the preview's code blocks (#1128). */
+	codeLineNumbers = $state(false);
+	/** Preview headings take `headingColor1`..`headingColor6` instead of the theme's colour (#171). */
+	coloredHeadings = $state(false);
+	headingColor1 = $state<string>(DEFAULT_HEADING_COLORS[0]);
+	headingColor2 = $state<string>(DEFAULT_HEADING_COLORS[1]);
+	headingColor3 = $state<string>(DEFAULT_HEADING_COLORS[2]);
+	headingColor4 = $state<string>(DEFAULT_HEADING_COLORS[3]);
+	headingColor5 = $state<string>(DEFAULT_HEADING_COLORS[4]);
+	headingColor6 = $state<string>(DEFAULT_HEADING_COLORS[5]);
 	showWhitespace = $state(false);
 	stickyScroll = $state(true);
 	wordCompletion = $state(false);
@@ -629,6 +655,11 @@ export class SettingsStore {
 	showEditorToolbar = $state(true);
 	editorToolbarOrder = $state<string[]>([...DEFAULT_EDITOR_TOOLBAR_ORDER]);
 	editorToolbarHidden = $state<string[]>([]);
+	/**
+	 * Chords the user recorded in Settings → Shortcuts, by registry row id. A row
+	 * that is absent keeps its default chords; an empty list unbinds it.
+	 */
+	shortcutOverrides = $state<Record<string, string[]>>({});
 	titlebarToolbarOrder = $state<string[]>([...DEFAULT_TITLEBAR_TOOLBAR_ORDER]);
 	titlebarToolbarHidden = $state<string[]>([]);
 	titlebarToolbarPlacement = $state<Record<string, TitlebarToolbarPlacement>>({ ...DEFAULT_TITLEBAR_TOOLBAR_PLACEMENT });
@@ -800,6 +831,21 @@ export class SettingsStore {
 		this.editorToolbarOrder = applyEditorToolbarMove(this.editorToolbarOrder, move);
 	}
 
+	/** Gives `id` these chords in place of its defaults; `[]` unbinds it. */
+	setShortcut(id: string, chords: string[]) {
+		this.shortcutOverrides = { ...this.shortcutOverrides, [id]: [...chords] };
+	}
+
+	/** Gives `id` its default chords back. */
+	resetShortcut(id: string) {
+		const { [id]: _removed, ...rest } = this.shortcutOverrides;
+		this.shortcutOverrides = rest;
+	}
+
+	resetAllShortcuts() {
+		this.shortcutOverrides = {};
+	}
+
 	resetEditorToolbar() {
 		this.editorToolbarOrder = [...DEFAULT_EDITOR_TOOLBAR_ORDER];
 		this.editorToolbarHidden = [];
@@ -895,6 +941,26 @@ export class SettingsStore {
 		this.editorFontSize = EDITOR_FONT_SIZE_RANGE.default;
 	}
 
+	/** Changes one colour of `theme`; an empty value follows the theme again. */
+	setThemeColor(theme: string, cssVar: string, value: string) {
+		this.themeColorOverrides = withThemeColor(this.themeColorOverrides, theme, cssVar, value);
+	}
+
+	/** Resets the Theme page: the colour changes of `theme` (other themes keep theirs) and the page's toggles. */
+	resetColors(theme: string) {
+		const next = { ...this.themeColorOverrides };
+		delete next[theme];
+		this.themeColorOverrides = next;
+		this.codeLineNumbers = false;
+		this.coloredHeadings = false;
+		this.headingColor1 = DEFAULT_HEADING_COLORS[0];
+		this.headingColor2 = DEFAULT_HEADING_COLORS[1];
+		this.headingColor3 = DEFAULT_HEADING_COLORS[2];
+		this.headingColor4 = DEFAULT_HEADING_COLORS[3];
+		this.headingColor5 = DEFAULT_HEADING_COLORS[4];
+		this.headingColor6 = DEFAULT_HEADING_COLORS[5];
+	}
+
 	resetPreviewFont() {
 		const defaults = DEFAULT_FONTS[this.osType];
 		this.previewFont = defaults.previewFont;
@@ -974,7 +1040,28 @@ export function createSettingsPersistence(): PersistedSetting<SettingsStore>[] {
 		booleanSetting('preview.annotations', (s) => s.previewAnnotations, (s, v) => { s.previewAnnotations = v; }),
 		booleanSetting('preview.tableBreakout', (s) => s.previewTableBreakout, (s, v) => { s.previewTableBreakout = v; }),
 		booleanSetting('preview.tableScroll', (s) => s.previewTableScroll, (s, v) => { s.previewTableScroll = v; }),
+		booleanSetting('preview.tableZebra', (s) => s.previewTableZebra, (s, v) => { s.previewTableZebra = v; }),
 		booleanSetting('preview.newlineBreaks', (s) => s.previewNewlineBreaks, (s, v) => { s.previewNewlineBreaks = v; }),
+		{
+			key: 'colors.overrides',
+			read: (s) => JSON.stringify(s.themeColorOverrides),
+			load: (s, raw) => {
+				if (raw === null) return;
+				try {
+					s.themeColorOverrides = normalizeThemeColorOverrides(JSON.parse(raw));
+				} catch {
+					s.themeColorOverrides = {};
+				}
+			},
+		},
+		booleanSetting('colors.codeLineNumbers', (s) => s.codeLineNumbers, (s, v) => { s.codeLineNumbers = v; }),
+		booleanSetting('colors.coloredHeadings', (s) => s.coloredHeadings, (s, v) => { s.coloredHeadings = v; }),
+		stringSetting('colors.heading1', (s) => s.headingColor1, (s, v) => { s.headingColor1 = v; }),
+		stringSetting('colors.heading2', (s) => s.headingColor2, (s, v) => { s.headingColor2 = v; }),
+		stringSetting('colors.heading3', (s) => s.headingColor3, (s, v) => { s.headingColor3 = v; }),
+		stringSetting('colors.heading4', (s) => s.headingColor4, (s, v) => { s.headingColor4 = v; }),
+		stringSetting('colors.heading5', (s) => s.headingColor5, (s, v) => { s.headingColor5 = v; }),
+		stringSetting('colors.heading6', (s) => s.headingColor6, (s, v) => { s.headingColor6 = v; }),
 		booleanSetting('editor.showWhitespace', (s) => s.showWhitespace, (s, v) => { s.showWhitespace = v; }),
 		booleanSetting('editor.stickyScroll', (s) => s.stickyScroll, (s, v) => { s.stickyScroll = v; }),
 		booleanSetting('editor.wordCompletion', (s) => s.wordCompletion, (s, v) => { s.wordCompletion = v; }),
@@ -1105,6 +1192,11 @@ export function createSettingsPersistence(): PersistedSetting<SettingsStore>[] {
 			key: 'editor.toolbarHidden',
 			read: (s) => JSON.stringify(normalizeEditorToolbarHidden(s.editorToolbarHidden)),
 			load: (s, raw) => { s.editorToolbarHidden = normalizeEditorToolbarHidden(parseStoredStringList(raw)); },
+		},
+		{
+			key: 'shortcuts.overrides',
+			read: (s) => JSON.stringify(normalizeShortcutOverrides(s.shortcutOverrides)),
+			load: (s, raw) => { s.shortcutOverrides = normalizeShortcutOverrides(parseStoredRecord(raw)); },
 		},
 		{
 			key: 'titlebar.toolbarOrder',
@@ -1241,3 +1333,6 @@ export function applySettings(store: SettingsStore, values: Record<string, unkno
 }
 
 export const settings = new SettingsStore();
+
+// Every reader of the shortcut registry sees the chords recorded here.
+setShortcutOverrideSource(() => settings.shortcutOverrides);

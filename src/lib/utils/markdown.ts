@@ -17,6 +17,9 @@ const alertIcons: Record<string, string> = {
 	example: '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-list"><line x1="8" x2="21" y1="6" y2="6"/><line x1="8" x2="21" y1="12" y2="12"/><line x1="8" x2="21" y1="18" y2="18"/><line x1="3" x2="3.01" y1="6" y2="6"/><line x1="3" x2="3.01" y1="12" y2="12"/><line x1="3" x2="3.01" y1="18" y2="18"/></svg>',
 };
 
+/** The callout types drawn with an icon of their own. */
+export const CALLOUT_ICON_TYPES: readonly string[] = Object.keys(alertIcons);
+
 /**
  * Resolves a **filesystem path** an author wrote in a document — an image
  * `src`, a local file link — against the document holding it.

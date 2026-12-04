@@ -1,4 +1,5 @@
 import type { OSType } from '../stores/settings.svelte.js';
+import { keystrokeForKeymap } from './shortcuts.js';
 
 /*
  * WHICH COMMAND a document-level keystroke means — the whole of it, and nothing
@@ -76,7 +77,9 @@ export type ViewerCommand =
 	| 'toggle-home'
 	| 'export-pdf'
 	| 'reveal-file'
-	| 'find';
+	| 'find'
+	| 'fold-all'
+	| 'unfold-all';
 
 /**
  * The keystroke, as much of it as any branch reads.
@@ -207,6 +210,14 @@ const US_PUNCTUATION: Readonly<Record<string, string>> = {
  */
 export function viewerCommandFor(e: KeyStroke, context: KeyContext): ViewerCommand | null {
 	if (context.mode !== 'app' || context.dialogOpen) return null;
+	// A chord the user recorded in Settings stands in for its row's default
+	// chord; a default the user took away answers nothing.
+	const stroke = keystrokeForKeymap(e, context.osType === 'unknown' ? 'windows' : context.osType);
+	if (!stroke) return null;
+	return builtinCommandFor(stroke === e ? e : { ...stroke, target: e.target }, context);
+}
+
+function builtinCommandFor(e: KeyStroke, context: KeyContext): ViewerCommand | null {
 
 	// The character the key typed first, so a Latin layout keeps the letter
 	// printed on the key: AZERTY's W is `Mod+W`, and its comma, which sits where
@@ -360,6 +371,11 @@ function commandForKey(e: KeyStroke, context: KeyContext, key: string): ViewerCo
 	// keybinding fires — which is why focus is a condition here rather than a
 	// branch inside the command.
 	if (mod && key === 'f' && !context.editorHasFocus) return 'find';
+	// By key position, the US `-` and `=` keys, so the pair sits side by side on
+	// every layout. Zoom reads the typed character instead, so on a layout
+	// that moves `-` or `=` the two chords may land on different keys.
+	if (modAlt && code === 'Minus') return 'fold-all';
+	if (modAlt && code === 'Equal') return 'unfold-all';
 
 	return null;
 }

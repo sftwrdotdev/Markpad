@@ -56,6 +56,9 @@ export function createSettingsOpen(options: {
 			previousActiveElement = document.activeElement as HTMLElement;
 			setTimeout(() => {
 				const settingsModal = options.modal();
+				// Something inside already has focus (a control the user reached
+				// first, such as a shortcut being recorded): leave it there.
+				if (settingsModal?.contains(document.activeElement)) return;
 				const firstFocusable = settingsModal?.querySelector('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])') as HTMLElement | null;
 				if (firstFocusable) {
 					firstFocusable.focus();

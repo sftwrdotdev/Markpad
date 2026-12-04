@@ -95,6 +95,18 @@ export const PREVIEW_KIND_VARS: ReadonlyArray<readonly [kind: string, cssVar: st
 	['quote', '--md-quote'],
 ];
 
+/**
+ * Preview variables a theme can fill from its `colors` block. None has a
+ * fallback here: the stylesheet's own default (derived from the accent, the
+ * border colour, or nothing) applies when the theme leaves the key out.
+ */
+export const PREVIEW_COLOR_VARS: ReadonlyArray<readonly [themeKey: string, cssVar: string]> = [
+	['editor.selectionBackground', '--md-selection'],
+	['textBlockQuote.background', '--md-quote-bg'],
+	['textBlockQuote.border', '--md-quote-border'],
+	['editorLineNumber.foreground', '--md-code-line-number'],
+];
+
 /** The colour the theme gave each construct, by the kind the extractor emits. */
 function kindColorsOf(rules: readonly MonacoTokenRule[]): Map<string, string> {
 	const byKind = new Map<string, string>();
@@ -324,6 +336,10 @@ export async function parseAndApplyVscodeTheme(themeJsonStr: string, name: strin
 	for (const [kind, cssVar] of PREVIEW_KIND_VARS) {
 		const foreground = kindColors.get(kind);
 		if (foreground) cssVars[cssVar] = `#${foreground}`;
+	}
+
+	for (const [themeKey, cssVar] of PREVIEW_COLOR_VARS) {
+		if (colors[themeKey]) cssVars[cssVar] = colors[themeKey];
 	}
 
 	let styleTag = document.getElementById('vscode-theme-style');
