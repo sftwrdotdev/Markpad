@@ -12,11 +12,20 @@ export function editorHeadingClass(level: number): string {
 	return `md-editor-h${level}`;
 }
 
+/**
+ * The class that draws a heading level larger. Monaco's decoration `fontSize`
+ * only sizes the line for layout and cursor placement; the glyphs take their
+ * size from CSS, so the class sets the same factor in `em`.
+ */
+export function editorHeadingSizeClass(level: number): string {
+	return `md-editor-size-h${level}`;
+}
+
 export type EditorHeadingStyle = {
 	/** 1-based line the heading's text is on. */
 	line: number;
 	className?: string;
-	/** CSS font size, in px. */
+	/** Font size in px, as Monaco measures the line; the size class draws the same. */
 	fontSize?: string;
 	/** Line height in px, for the line the heading is on. */
 	lineHeight?: number;
@@ -36,11 +45,15 @@ export function editorHeadingStyles(
 		if (level < 1 || level > 6) continue;
 		const scale = options.sized ? EDITOR_HEADING_SCALE[level - 1] : 1;
 		const style: EditorHeadingStyle = { line };
-		if (options.colored) style.className = editorHeadingClass(level);
+		const classes: string[] = [];
+		if (options.colored) classes.push(editorHeadingClass(level));
 		if (scale !== 1) {
-			style.fontSize = `${Math.round(options.fontSize * scale)}px`;
+			classes.push(editorHeadingSizeClass(level));
+			// Unrounded, so the size Monaco lays out is the size the `em` class draws.
+			style.fontSize = `${Number((options.fontSize * scale).toFixed(3))}px`;
 			style.lineHeight = Math.round(options.lineHeight * scale);
 		}
+		if (classes.length > 0) style.className = classes.join(' ');
 		if (style.className || style.fontSize) styles.push(style);
 	}
 	return styles;

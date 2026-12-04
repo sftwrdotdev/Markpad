@@ -945,6 +945,11 @@
 	:global(.monaco-editor .md-editor-h4) { color: var(--md-h4); }
 	:global(.monaco-editor .md-editor-h5) { color: var(--md-h5); }
 	:global(.monaco-editor .md-editor-h6) { color: var(--md-h6); }
+	/* Heading sizes in the editor: the factors in `EDITOR_HEADING_SCALE`. */
+	:global(.monaco-editor .md-editor-size-h1) { font-size: 1.6em; }
+	:global(.monaco-editor .md-editor-size-h2) { font-size: 1.4em; }
+	:global(.monaco-editor .md-editor-size-h3) { font-size: 1.2em; }
+	:global(.monaco-editor .md-editor-size-h4) { font-size: 1.1em; }
 
 	:global(.focus-mode-dim) {
 		opacity: 0.35;
