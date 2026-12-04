@@ -261,6 +261,36 @@ describe('code block line numbers', () => {
 	});
 });
 
+describe('a colour that follows the theme', () => {
+	test('a computed colour reads back as hex, with alpha only when it is not opaque', async () => {
+		const { cssColorToHex } = await import('../src/lib/utils/themeColorProbe.js');
+		assert.equal(cssColorToHex('rgb(1, 2, 255)'), '#0102ff');
+		assert.equal(cssColorToHex('rgba(78, 179, 226, 0.2)'), '#4eb3e233');
+		assert.equal(cssColorToHex('rgba(0, 0, 0, 0)'), '#00000000');
+		assert.equal(cssColorToHex('rgb(10 20 30 / 50%)'), '#0a141e80');
+		assert.equal(cssColorToHex('color(srgb 1 0 0)'), '#ff0000');
+		assert.equal(cssColorToHex('var(--x)'), null);
+	});
+
+	test('the probe resolves an expression the way the preview would', async () => {
+		const { resolveCssColor } = await import('../src/lib/utils/themeColorProbe.js');
+		assert.equal(resolveCssColor('rgb(1, 2, 3)'), '#010203');
+		assert.equal(document.querySelectorAll('.markdown-body[aria-hidden]').length, 0, 'the probe is removed');
+	});
+
+	test('a typed hex colour is accepted with or without #, and anything else is not', async () => {
+		const { parseHexInput, pickerHex } = await import('../src/lib/utils/themeColorProbe.js');
+		assert.equal(parseHexInput(' ABC '), '#abc');
+		assert.equal(parseHexInput('#11223344'), '#11223344');
+		assert.equal(parseHexInput(''), '');
+		assert.equal(parseHexInput('#12345'), null);
+		assert.equal(parseHexInput('red'), null);
+		assert.equal(pickerHex('#abc'), '#aabbcc');
+		assert.equal(pickerHex('#11223344'), '#112233');
+		assert.equal(pickerHex(''), '#888888');
+	});
+});
+
 describe('Colors settings page', async () => {
 	const { mount, unmount, tick } = await import('svelte');
 	const { default: Settings } = await import('../src/lib/components/Settings.svelte');
@@ -313,6 +343,26 @@ describe('Colors settings page', async () => {
 		follow.click();
 		flushSync();
 		assert.equal(settings.previewQuoteBackground, '');
+
+		// The hex field beside the picker takes a typed colour, with or without `#`.
+		const hex = picker.parentElement!.querySelector<HTMLInputElement>('input.color-hex')!;
+		const typeHex = (text: string) => {
+			hex.value = text;
+			hex.dispatchEvent(new Event('change', { bubbles: true }));
+			flushSync();
+		};
+		typeHex('3A4b5C');
+		assert.equal(settings.previewQuoteBackground, '#3a4b5c');
+		assert.equal(picker.value, '#3a4b5c');
+		assert.equal(hex.classList.contains('following'), false);
+		// Not a colour: the field goes back to what it showed, and nothing is saved.
+		typeHex('#12345');
+		assert.equal(settings.previewQuoteBackground, '#3a4b5c');
+		assert.equal(hex.value, '#3a4b5c');
+		// Emptied: the colour follows the theme again.
+		typeHex('');
+		assert.equal(settings.previewQuoteBackground, '');
+		assert.equal(hex.classList.contains('following'), true);
 
 		settings.coloredHeadings = true;
 		settings.headingColor3 = '#abcdef';

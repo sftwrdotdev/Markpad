@@ -22,6 +22,7 @@
 	import { updateStore } from '../stores/update.svelte.js';
 	import { fade, scale, fly } from 'svelte/transition';
 	import { t, getSupportedLanguages } from '../utils/i18n.js';
+	import { FOLLOWED_COLOR_EXPR, parseHexInput, pickerHex, resolveCssColor } from '../utils/themeColorProbe.js';
 	import { shortcutSections } from '../utils/shortcuts.js';
 	import { platformOf } from '../utils/platform.js';
 	import {
@@ -29,6 +30,7 @@
 		folderSideFollowsTabs,
 		numberInputHandlers,
 		setNumberSetting,
+		type ColorKey,
 		type SettingsRow,
 	} from '../utils/settingsPanes.js';
 	import { createSettingsOpen } from '../utils/settingsOpen.svelte.js';
@@ -633,7 +635,42 @@
 
 
 	/** What a picker shows while it follows the theme: the page cannot read the theme's own colour back. */
-	const FOLLOW_THEME_SWATCH = '#888888';
+	/*
+	 * A colour that follows the theme shows the theme's colour: the one the
+	 * preview draws now, read back from the stylesheet. Re-read while Settings
+	 * is open whenever a theme is applied, which rewrites a style tag in the head
+	 * or the root's data-theme.
+	 */
+	let themeColors = $state<Partial<Record<ColorKey, string>>>({});
+
+	function readThemeColors() {
+		const next: Partial<Record<ColorKey, string>> = {};
+		for (const [key, expression] of Object.entries(FOLLOWED_COLOR_EXPR) as [ColorKey, string][]) {
+			const hex = resolveCssColor(expression);
+			if (hex) next[key] = hex;
+		}
+		themeColors = next;
+	}
+
+	$effect(() => {
+		if (!show) return;
+		readThemeColors();
+		const observer = new MutationObserver(() => readThemeColors());
+		observer.observe(document.head, { childList: true, subtree: true, characterData: true });
+		observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'class'] });
+		return () => observer.disconnect();
+	});
+
+	/** Commits a colour's hex field: a colour sets it, empty follows the theme, anything else is undone. */
+	function commitHex(key: ColorKey, field: HTMLInputElement, shown: string) {
+		const parsed = parseHexInput(field.value);
+		if (parsed === null) {
+			field.value = shown;
+			return;
+		}
+		settings[key] = parsed;
+		field.value = parsed || themeColors[key] || '';
+	}
 
 	function rowModified(row: SettingsRow): boolean {
 		return 'key' in row && row.key !== undefined ? ((modified as Record<string, boolean>)[row.key] ?? false) : false;
@@ -887,14 +924,27 @@
 			{:else if row.kind === 'color'}
 				{@const value = settings[row.key]}
 				{@const disabled = row.inactive?.(settings) ?? false}
+				{@const shown = value || themeColors[row.key] || ''}
 				<div class="color-control">
 					<input
 						type="color"
 						id={row.id}
-						class:following={!value}
-						value={value || FOLLOW_THEME_SWATCH}
+						value={pickerHex(shown)}
 						{disabled}
 						oninput={(e) => (settings[row.key] = e.currentTarget.value)} />
+					<input
+						type="text"
+						class="text-input color-hex"
+						class:following={!value}
+						aria-label={`${t(row.labelKey, settings.language)} HEX`}
+						value={shown}
+						placeholder="#rrggbb"
+						maxlength="9"
+						spellcheck="false"
+						autocomplete="off"
+						{disabled}
+						onchange={(e) => commitHex(row.key, e.currentTarget, shown)}
+						onkeydown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
 					<button class="reset-text-btn" class:disabled={!value || disabled} disabled={!value || disabled} onclick={() => (settings[row.key] = '')}>
 						{t('settings.colorFollowTheme', settings.language)}
 					</button>
@@ -1864,8 +1914,16 @@
 		cursor: pointer;
 	}
 
-	.color-control input[type='color'].following {
-		opacity: 0.5;
+	.color-control .color-hex {
+		width: 92px;
+		font-family: var(--code-font, ui-monospace, monospace);
+		font-size: 12px;
+	}
+
+	/* Following the theme: the theme's colour, shown but not chosen. */
+	.color-control .color-hex.following {
+		color: var(--color-fg-muted);
+		font-style: italic;
 	}
 
 	.reset-text-btn.disabled {

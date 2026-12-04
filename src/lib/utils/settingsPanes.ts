@@ -30,7 +30,7 @@ import {
 type BooleanKey = { [K in keyof SettingsStore]: SettingsStore[K] extends boolean ? K : never }[keyof SettingsStore];
 type NumberKey = 'editorFontSize' | 'editorMaxWidth' | 'previewFontSize' | 'codeFontSize';
 type FontKey = 'editorFont' | 'previewFont' | 'codeFont';
-type ColorKey =
+export type ColorKey =
 	| 'previewSelectionColor'
 	| 'previewQuoteBackground'
 	| 'previewQuoteBorder'
