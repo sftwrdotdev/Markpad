@@ -292,6 +292,7 @@ export default {
         lowercase: 'Gjør om til små bokstaver',
         titleCase: 'Stor forbokstav i hvert ord',
         insertTable: 'Sett inn tabell',
+        insertCallout: 'Sett inn callout',
         insertTableRow: 'Sett inn rad under',
         deleteTableRow: 'Slett rad',
         insertTableColumn: 'Sett inn kolonne til høyre',

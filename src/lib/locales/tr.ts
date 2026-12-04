@@ -292,6 +292,7 @@ export default {
         lowercase: 'Küçük harfe dönüştür',
         titleCase: 'Her sözcüğün ilk harfini büyüt',
         insertTable: 'Tablo Ekle',
+        insertCallout: 'Bilgi Kutusu Ekle',
         insertTableRow: 'Aşağıya satır ekle',
         deleteTableRow: 'Satırı sil',
         insertTableColumn: 'Sağa sütun ekle',

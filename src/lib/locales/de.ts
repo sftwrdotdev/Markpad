@@ -292,6 +292,7 @@ export default {
         lowercase: 'In Kleinbuchstaben umwandeln',
         titleCase: 'Jedes Wort großschreiben',
         insertTable: 'Tabelle einfügen',
+        insertCallout: 'Callout einfügen',
         insertTableRow: 'Zeile unten einfügen',
         deleteTableRow: 'Zeile löschen',
         insertTableColumn: 'Spalte rechts einfügen',

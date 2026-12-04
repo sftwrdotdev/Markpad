@@ -292,6 +292,7 @@ export default {
         lowercase: 'Converter para minúsculas',
         titleCase: 'Pôr a inicial de cada palavra em maiúscula',
         insertTable: 'Inserir tabela',
+        insertCallout: 'Inserir callout',
         insertTableRow: 'Inserir linha abaixo',
         deleteTableRow: 'Eliminar linha',
         insertTableColumn: 'Inserir coluna à direita',

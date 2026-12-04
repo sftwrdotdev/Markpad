@@ -292,6 +292,7 @@ export default {
         lowercase: 'Μετατροπή σε πεζά',
         titleCase: 'Κεφαλαίο αρχικό σε κάθε λέξη',
         insertTable: 'Εισαγωγή πίνακα',
+        insertCallout: 'Εισαγωγή πλαισίου σημείωσης',
         insertTableRow: 'Εισαγωγή γραμμής παρακάτω',
         deleteTableRow: 'Διαγραφή γραμμής',
         insertTableColumn: 'Εισαγωγή στήλης δεξιά',

@@ -787,7 +787,7 @@ describe('macOS app menu', () => {
 			const formatting = flatten(buildMenuModel({ ...base, hasEditorPane })).filter(
 				(node) => node.kind === 'item' && 'editor' in node.action,
 			);
-			assert.equal(formatting.length, 15);
+			assert.equal(formatting.length, 16);
 			assert.ok(formatting.every((node) => node.kind === 'item' && node.enabled === hasEditorPane));
 		}
 	});

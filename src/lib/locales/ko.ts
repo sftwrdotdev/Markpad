@@ -292,6 +292,7 @@ export default {
         lowercase: '소문자로 변환',
         titleCase: '각 단어의 첫 글자를 대문자로',
         insertTable: '표 삽입',
+        insertCallout: '콜아웃 삽입',
         insertTableRow: '아래에 행 삽입',
         deleteTableRow: '행 삭제',
         insertTableColumn: '오른쪽에 열 삽입',
