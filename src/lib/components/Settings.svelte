@@ -12,6 +12,7 @@
 		stepWithinRange,
 		CODE_FONT_SIZE_RANGE,
 		DEFAULT_FONTS,
+		DEFAULT_HEADING_COLORS,
 		EDITOR_FONT_SIZE_RANGE,
 		EDITOR_MAX_WIDTH_RANGE,
 		PREVIEW_FONT_SIZE_RANGE,
@@ -21,7 +22,12 @@
 	import { updateStore } from '../stores/update.svelte.js';
 	import { fade, scale, fly } from 'svelte/transition';
 	import { t, getSupportedLanguages } from '../utils/i18n.js';
-	import { shortcutSections } from '../utils/shortcuts.js';
+	import { parseHexInput, pickerHex, resolveCssColor } from '../utils/themeColorProbe.js';
+	import { THEME_COLOR_SLOTS, themeColorExpression, themeColorKey } from '../utils/themeColorSlots.js';
+	import { systemDarkQuery } from '../utils/colorsEffect.svelte.js';
+	import { chordOwner, SHORTCUTS, shortcutSections } from '../utils/shortcuts.js';
+	import { chordOfKeystroke, normalizeChord } from '../utils/chords.js';
+	import { shortcutRecording } from '../stores/shortcutRecording.svelte.js';
 	import { platformOf } from '../utils/platform.js';
 	import {
 		SETTINGS_PANES,
@@ -43,14 +49,82 @@
 		onclose,
 	} = $props<{ show?: boolean; theme?: ThemeSetting; onSetTheme?: (t: ThemeSetting) => void; onclose: () => void }>();
 
-	let activeCategory = $state<'editor' | 'preview' | 'appearance' | 'toolbars' | 'files' | 'shortcuts'>('editor');
+	/*
+	 * Recording a shortcut: click a row's chord, or clear it with ×, and the
+	 * next chord pressed becomes the row's. Esc or clicking away cancels. A
+	 * chord another row already answers is refused with that row's name.
+	 */
+	let recordingId = $state<string | null>(null);
+	let recordingConflict = $state<string | null>(null);
+
+	function startRecording(id: string) {
+		recordingId = id;
+		recordingConflict = null;
+		shortcutRecording.active = true;
+		void tick().then(() => document.querySelector<HTMLElement>(`[data-record-shortcut="${id}"]`)?.focus());
+	}
+
+	function stopRecording() {
+		recordingId = null;
+		recordingConflict = null;
+		shortcutRecording.active = false;
+	}
+
+	function clearAndRecord(id: string) {
+		settings.setShortcut(id, []);
+		startRecording(id);
+	}
+
+	function handleRecordKey(e: KeyboardEvent) {
+		const id = recordingId;
+		if (!id) return;
+		// The keystroke is the recorder's: no menu, no command, no Esc-to-close.
+		e.preventDefault();
+		e.stopImmediatePropagation();
+		if (e.key === 'Escape' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) {
+			stopRecording();
+			return;
+		}
+		const platform = platformOf(settings.osType);
+		const chord = chordOfKeystroke(e, platform);
+		// A modifier on its own, or a key that cannot be a shortcut: keep waiting.
+		if (!chord) return;
+		const owner = chordOwner(chord, id, platform);
+		if (owner) {
+			const label = (platform === 'macos' && owner.macosLabelKey) || owner.labelKey;
+			recordingConflict = t('settings.shortcutConflict', settings.language).replace('{{name}}', t(label, settings.language));
+			return;
+		}
+		const entry = SHORTCUTS.find((row) => row.id === id);
+		// Recording a row's own single default is the same as resetting it.
+		if (entry?.chords.length === 1 && normalizeChord(entry.chords[0], platform) === chord) settings.resetShortcut(id);
+		else settings.setShortcut(id, [chord]);
+		stopRecording();
+	}
+
+	$effect(() => {
+		if (!recordingId) return;
+		// Capture on the window, so the keystroke is ours before the document
+		// keymap, Monaco or the dialog's own Esc handler sees it.
+		window.addEventListener('keydown', handleRecordKey, true);
+		return () => window.removeEventListener('keydown', handleRecordKey, true);
+	});
+
+	// Closing Settings mid-recording must give the keyboard back. The component
+	// stays mounted while closed, so this watches `show` rather than waiting
+	// for a destroy that does not come.
+	$effect(() => {
+		if (!show && recordingId) stopRecording();
+	});
+
+	let activeCategory = $state<'editor' | 'preview' | 'appearance' | 'colors' | 'toolbars' | 'files' | 'shortcuts'>('editor');
 	let highlightMenuOpen = $state(false);
 	let search = $state('');
 	type Category = typeof activeCategory;
 	type SearchResult = { category: Category; label: string; description?: string; target?: string };
 	const categories: { id: Category; label: TranslationKey }[] = [
 		{ id: 'editor', label: 'settings.editor' }, { id: 'preview', label: 'settings.preview' },
-		{ id: 'appearance', label: 'settings.appearance' }, { id: 'toolbars', label: 'settings.toolbars' },
+		{ id: 'appearance', label: 'settings.appearance' }, { id: 'colors', label: 'settings.theme' }, { id: 'toolbars', label: 'settings.toolbars' },
 		{ id: 'files', label: 'settings.files' }, { id: 'shortcuts', label: 'settings.shortcuts' },
 	];
 	let searchResults = $derived.by(() => {
@@ -58,8 +132,9 @@
 		const query = search.trim().toLocaleLowerCase();
 		if (!query) return [];
 		const results: SearchResult[] = categories.map(({ id, label }) => ({ category: id, label: t(label, language) }));
-		for (const category of ['editor', 'preview', 'appearance', 'files'] as const) {
+		for (const category of ['editor', 'preview', 'appearance', 'colors', 'files'] as const) {
 			for (const row of SETTINGS_PANES[category].rows) {
+				if (row.kind === 'subheading') continue;
 				if (row.id === 'macos-image-scaling' && settings.osType !== 'macos') continue;
 				const description = row.hintKey ?? row.titleKey ?? row.inactiveTitleKey;
 				results.push({ category, label: t(row.labelKey, language), description: description ? t(description, language) : undefined, target: row.id });
@@ -202,7 +277,23 @@
 		previewFontSize: settings.previewFontSize !== PREVIEW_FONT_SIZE_RANGE.default,
 		codeFont: settings.codeFont !== defaultFonts.codeFont,
 		codeFontSize: settings.codeFontSize !== CODE_FONT_SIZE_RANGE.default,
+		codeLineNumbers: settings.codeLineNumbers,
+		coloredHeadings: settings.coloredHeadings,
+		headingColor1: settings.headingColor1 !== DEFAULT_HEADING_COLORS[0],
+		headingColor2: settings.headingColor2 !== DEFAULT_HEADING_COLORS[1],
+		headingColor3: settings.headingColor3 !== DEFAULT_HEADING_COLORS[2],
+		headingColor4: settings.headingColor4 !== DEFAULT_HEADING_COLORS[3],
+		headingColor5: settings.headingColor5 !== DEFAULT_HEADING_COLORS[4],
+		headingColor6: settings.headingColor6 !== DEFAULT_HEADING_COLORS[5],
 	});
+	const prefersDark = systemDarkQuery();
+	/** The theme whose colour changes the Theme page shows and edits. */
+	let colorTheme = $derived(themeColorKey(settings.theme, prefersDark.current));
+	let changedThemeColors = $derived(settings.themeColorOverrides[colorTheme] ?? {});
+	let colorsSettingsModified = $derived(
+		Object.keys(changedThemeColors).length > 0 ||
+			SETTINGS_PANES.colors.rows.some((row) => 'key' in row && row.key !== undefined && (modified as Record<string, boolean>)[row.key]),
+	);
 	let editorSettingsModified = $derived(
 		modified.editorFont || modified.editorFontSize || modified.editorMaxWidth,
 	);
@@ -616,7 +707,44 @@
 	}
 
 
+	/*
+	 * Each of the theme's colours as the app draws it now, read back from the
+	 * stylesheet: the theme's own value, or the user's change to it. Re-read
+	 * while Settings is open whenever a theme is applied (a style tag in the
+	 * head, the root's data-theme) or a change lands (the root's inline style).
+	 */
+	let themeColors = $state<Record<string, string>>({});
+
+	function readThemeColors() {
+		const next: Record<string, string> = {};
+		for (const slot of THEME_COLOR_SLOTS) {
+			const hex = resolveCssColor(themeColorExpression(slot));
+			if (hex) next[slot.cssVar] = hex;
+		}
+		themeColors = next;
+	}
+
+	$effect(() => {
+		if (!show) return;
+		readThemeColors();
+		const observer = new MutationObserver(() => readThemeColors());
+		observer.observe(document.head, { childList: true, subtree: true, characterData: true });
+		observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'class', 'style'] });
+		return () => observer.disconnect();
+	});
+
+	/** Commits a colour's hex field: a colour sets it, empty resets it, anything else is undone. */
+	function commitHex(field: HTMLInputElement, shown: string, apply: (value: string) => void) {
+		const parsed = parseHexInput(field.value);
+		if (parsed === null) {
+			field.value = shown;
+			return;
+		}
+		apply(parsed);
+	}
+
 	function rowModified(row: SettingsRow): boolean {
+		if (row.kind === 'themeColor') return row.slot.cssVar in changedThemeColors;
 		return 'key' in row && row.key !== undefined ? ((modified as Record<string, boolean>)[row.key] ?? false) : false;
 	}
 
@@ -652,6 +780,11 @@
 	{:else if row.id === 'appearance-theme'}
 		<div class="setting-item">
 			<label for="appearance-theme">{t(row.labelKey, settings.language)}</label>
+			{#if theme.startsWith('vscode:')}
+				<button class="delete-theme" onclick={() => deleteTheme(theme.replace('vscode:', ''))}>
+					{t('settings.deleteSelectedTheme', settings.language)}
+				</button>
+			{/if}
 			<div class="select-wrapper">
 				<select id="appearance-theme" value={theme} onchange={(e) => onSetTheme?.(resolveTheme(e.currentTarget.value))}>
 					<option value="system">{t('settings.themeFollowSystem', settings.language)}</option>
@@ -677,14 +810,6 @@
 					stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
 			</div>
 		</div>
-
-		{#if theme.startsWith('vscode:')}
-			<div class="setting-block">
-				<button class="reset-text-btn delete-theme" onclick={() => deleteTheme(theme.replace('vscode:', ''))}>
-					{t('settings.deleteSelectedTheme', settings.language)}
-				</button>
-			</div>
-		{/if}
 	{:else if row.id === 'theme-import'}
 		<div class="setting-block">
 			<div class="setting-block-row">
@@ -789,13 +914,39 @@
 	{/if}
 {/snippet}
 
+{#snippet colorControl(id: string, label: string, shown: string, changed: boolean, disabled: boolean, apply: (value: string) => void, resetLabel: string)}
+	<div class="color-control">
+		<span class="color-swatch" class:disabled style:--swatch={shown || 'transparent'}>
+			<input type="color" {id} value={pickerHex(shown)} {disabled} aria-label={label} oninput={(e) => apply(e.currentTarget.value)} />
+		</span>
+		<input
+			type="text"
+			class="text-input color-hex"
+			class:following={!changed}
+			aria-label={`${label} HEX`}
+			value={shown}
+			placeholder="#rrggbb"
+			maxlength="9"
+			spellcheck="false"
+			autocomplete="off"
+			{disabled}
+			onchange={(e) => commitHex(e.currentTarget, shown, apply)}
+			onkeydown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
+		<button class="color-reset" class:hidden={!changed} disabled={!changed || disabled} title={resetLabel} aria-label={`${label}: ${resetLabel}`} onclick={() => apply('')}>
+			<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7"/><polyline points="3 4 3 10 9 10"/></svg>
+		</button>
+	</div>
+{/snippet}
+
 {#snippet settingRow(row: SettingsRow)}
 	<div data-search-target={row.id} tabindex="-1">
 	{#if row.kind === 'custom'}
 		{@render customRow(row)}
+	{:else if row.kind === 'subheading'}
+		<h3 class="settings-subheading">{t(row.labelKey, settings.language)}</h3>
 	{:else}
 		<div class="setting-item" class:modified={rowModified(row)} class:inactive={row.inactive?.(settings) ?? false}>
-			<label for={row.id} class:has-hint={!!row.hintKey} title={rowTitle(row)}>{t(row.labelKey, settings.language)}{#if row.hintKey}<span class="setting-hint">{t(row.hintKey, settings.language)}</span>{/if}</label>
+			<label for={row.id} class:has-hint={!!row.hintKey || (row.kind === 'themeColor' && settings.theme.startsWith('vscode:'))} title={rowTitle(row)}>{t(row.labelKey, settings.language)}{#if row.hintKey}<span class="setting-hint">{t(row.hintKey, settings.language)}</span>{:else if row.kind === 'themeColor' && settings.theme.startsWith('vscode:')}<span class="setting-hint theme-source">{row.slot.source}</span>{/if}</label>
 			{#if row.kind === 'font'}
 				<div class="select-wrapper">
 					<select id={row.id} bind:value={settings[row.key]}>
@@ -865,6 +1016,14 @@
 					</select>
 					<svg class="select-arrow" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
 				</div>
+			{:else if row.kind === 'color'}
+				{@const value = settings[row.key]}
+				{@const level = Number(row.key.slice(-1)) - 1}
+				{@render colorControl(row.id, t(row.labelKey, settings.language), value, value !== DEFAULT_HEADING_COLORS[level], row.inactive?.(settings) ?? false, (v) => (settings[row.key] = v || DEFAULT_HEADING_COLORS[level]), t('settings.default', settings.language))}
+			{:else if row.kind === 'themeColor'}
+				{@const cssVar = row.slot.cssVar}
+				{@const changed = changedThemeColors[cssVar]}
+				{@render colorControl(row.id, t(row.labelKey, settings.language), changed ?? themeColors[cssVar] ?? '', changed !== undefined, row.inactive?.(settings) ?? false, (v) => settings.setThemeColor(colorTheme, cssVar, v), t('settings.colorFollowTheme', settings.language))}
 			{:else if row.kind === 'toggle'}
 				<label class="toggle">
 					{#if row.key}
@@ -965,6 +1124,21 @@
 								></path>
 							</svg>
 							{t('settings.appearance', settings.language)}
+					</button>
+					<button class="nav-item" class:active={activeCategory === 'colors'} onclick={() => selectCategory('colors')}>
+						<svg
+								xmlns="http://www.w3.org/2000/svg"
+								width="16"
+								height="16"
+								viewBox="0 0 24 24"
+								fill="none"
+								stroke="currentColor"
+								stroke-width="2"
+								stroke-linecap="round"
+								stroke-linejoin="round">
+								<path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"></path>
+							</svg>
+							{t('settings.theme', settings.language)}
 					</button>
 					<button class="nav-item" class:active={activeCategory === 'toolbars'} onclick={() => selectCategory('toolbars')}>
 						<svg
@@ -1115,6 +1289,22 @@
 							{@render settingRow(row)}
 						{/each}
 					</div>
+					{:else if activeCategory === 'colors'}
+						<div class="settings-group">
+							<div class="settings-group-header">
+								<h2>{t('settings.theme', settings.language)}</h2>
+								<button
+									class="reset-text-btn"
+									class:disabled={!colorsSettingsModified}
+									onclick={() => SETTINGS_PANES.colors.reset?.(settings)}>
+									{t('settings.resetColors', settings.language)}
+								</button>
+							</div>
+
+							{#each SETTINGS_PANES.colors.rows as row (row.id)}
+								{@render settingRow(row)}
+							{/each}
+						</div>
 					{:else if activeCategory === 'toolbars'}
 					<div class="settings-group">
 						<div class="settings-group-header">
@@ -1290,28 +1480,72 @@
 					</div>
 					{:else if activeCategory === 'shortcuts'}
 					<!--
-						Read-only, on purpose. Remapping needs conflict detection,
-						persistence, reset-to-default and chord capture inside a webview, and
-						it is a product-direction call; this pane is the part of the value
-						that needs none of them.
+						A row the user can rebind records the next chord pressed; the rest
+						(contextual keys, Monaco's own Undo/Redo and Cut/Paste, Quit) stay
+						as they are.
 
-						Every chord below comes from `shortcuts.ts`, and
+						Every default chord below comes from `shortcuts.ts`, and
 						`scripts/shortcuts.test.ts` fires each one at the real
 						handlers — so this list cannot drift away from what the keys do.
 					-->
-					{#each shortcutSections(platformOf(settings.osType)) as section (section.group)}
+					{#each shortcutSections(platformOf(settings.osType)) as section, sectionIndex (section.group)}
 						<div class="settings-group shortcut-group">
 							<div class="settings-group-header">
 								<h2>{t(section.labelKey, settings.language)}</h2>
+								{#if sectionIndex === 0 && Object.keys(settings.shortcutOverrides).length > 0}
+									<button class="reset-text-btn" onclick={() => { stopRecording(); settings.resetAllShortcuts(); }}>
+										{t('settings.shortcutResetAll', settings.language)}
+									</button>
+								{/if}
 							</div>
 
 							{#each section.entries as entry (entry.id)}
 								<div class="shortcut-row" data-search-target={`shortcut-${section.group}-${entry.id}`} tabindex="-1">
-									<span class="shortcut-name">{t(entry.labelKey, settings.language)}{#if entry.hintKey}<span class="toolbar-tool-hint">{t(entry.hintKey, settings.language)}</span>{/if}</span>
+									<span class="shortcut-name">
+										{t(entry.labelKey, settings.language)}{#if entry.hintKey}<span class="toolbar-tool-hint">{t(entry.hintKey, settings.language)}</span>{/if}
+										{#if recordingId === entry.id && recordingConflict}<span class="shortcut-conflict" role="alert">{recordingConflict}</span>{/if}
+									</span>
 									<span class="shortcut-keys">
-										{#each entry.chords as chord (chord)}
-											<kbd>{chord}</kbd>
-										{/each}
+										{#if entry.rebindable}
+											<button
+												type="button"
+												class="shortcut-record"
+												class:recording={recordingId === entry.id}
+												data-record-shortcut={entry.id}
+												title={t('settings.shortcutChange', settings.language)}
+												onclick={() => startRecording(entry.id)}
+												onblur={() => { if (recordingId === entry.id) stopRecording(); }}>
+												{#if recordingId === entry.id}
+													<span class="shortcut-prompt">{t('settings.shortcutRecording', settings.language)}</span>
+												{:else if entry.chords.length === 0}
+													<span class="shortcut-none">{t('settings.shortcutNone', settings.language)}</span>
+												{:else}
+													{#each entry.chords as chord (chord)}
+														<kbd>{chord}</kbd>
+													{/each}
+												{/if}
+											</button>
+											{#if entry.chords.length > 0 && recordingId !== entry.id}
+												<button
+													type="button"
+													class="shortcut-icon"
+													aria-label={t('settings.shortcutClear', settings.language)}
+													title={t('settings.shortcutClear', settings.language)}
+													onclick={() => clearAndRecord(entry.id)}>×</button>
+											{/if}
+											{#if entry.changed && recordingId !== entry.id}
+												<button
+													type="button"
+													class="shortcut-icon"
+													aria-label={t('settings.shortcutReset', settings.language)}
+													title={t('settings.shortcutReset', settings.language)}
+													onclick={() => settings.resetShortcut(entry.id)}>↺</button>
+											{/if}
+										{:else}
+											{#each entry.chords as chord (chord)}
+												<kbd>{chord}</kbd>
+											{/each}
+										{/if}
 									</span>
 								</div>
 							{/each}
@@ -1700,7 +1934,7 @@
 		border-top: 1px solid var(--color-border-muted);
 	}
 
-	/* Read-only shortcut rows: a command on the left, its chord(s) on the right. */
+	/* Shortcut rows: a command on the left, its chord(s) on the right. */
 	.shortcut-row {
 		display: flex;
 		align-items: center;
@@ -1719,6 +1953,65 @@
 		flex-wrap: wrap;
 		justify-content: flex-end;
 		gap: 6px;
+	}
+
+	.shortcut-keys {
+		align-items: center;
+	}
+
+	.shortcut-record {
+		display: inline-flex;
+		flex-wrap: wrap;
+		gap: 6px;
+		background: none;
+		border: 1px dashed transparent;
+		border-radius: 5px;
+		padding: 1px;
+		cursor: pointer;
+		color: inherit;
+	}
+
+	.shortcut-record:hover,
+	.shortcut-record:focus-visible {
+		border-color: var(--color-border-default);
+	}
+
+	.shortcut-record.recording {
+		border-color: var(--color-accent-fg);
+	}
+
+	.shortcut-prompt,
+	.shortcut-none {
+		font-size: 11px;
+		padding: 2px 6px;
+		color: var(--color-fg-muted);
+	}
+
+	.shortcut-prompt {
+		color: var(--color-accent-fg);
+	}
+
+	.shortcut-icon {
+		background: none;
+		border: none;
+		cursor: pointer;
+		color: var(--color-fg-muted);
+		font-size: 13px;
+		line-height: 1;
+		padding: 2px 4px;
+		border-radius: 4px;
+	}
+
+	.shortcut-icon:hover {
+		color: var(--color-fg-default);
+		background: var(--color-canvas-subtle);
+	}
+
+	.shortcut-conflict {
+		display: block;
+		font-size: 11px;
+		color: var(--color-danger-fg, #cf222e);
+		margin-top: 2px;
 	}
 
 	.shortcut-keys kbd {
@@ -1781,6 +2074,89 @@
 	.setting-item.inactive .number-input,
 	.setting-item.inactive .spin-btn {
 		cursor: default;
+	}
+
+	.color-control {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		flex-shrink: 0;
+	}
+
+	/* The colour over a checkerboard, so a see-through colour looks see-through. */
+	.color-swatch {
+		position: relative;
+		width: 26px;
+		height: 20px;
+		border: 1px solid var(--color-border-default);
+		border-radius: 4px;
+		overflow: hidden;
+		background:
+			linear-gradient(var(--swatch), var(--swatch)),
+			repeating-conic-gradient(#c8c8c8 0 25%, #ffffff 0 50%) 50% / 8px 8px;
+		cursor: pointer;
+	}
+
+	.color-swatch.disabled {
+		cursor: default;
+	}
+
+	.color-swatch input[type='color'] {
+		position: absolute;
+		inset: 0;
+		width: 100%;
+		height: 100%;
+		opacity: 0;
+		cursor: inherit;
+	}
+
+	.color-control .color-hex {
+		width: 84px;
+		padding-left: 6px;
+		padding-right: 6px;
+		font-family: var(--code-font, ui-monospace, monospace);
+		font-size: 12px;
+	}
+
+	/* Following the theme: the theme's colour, shown but not chosen. */
+	.color-control .color-hex.following {
+		color: var(--color-fg-muted);
+	}
+
+	.color-reset {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		width: 20px;
+		height: 20px;
+		padding: 0;
+		border: none;
+		border-radius: 4px;
+		background: transparent;
+		color: var(--color-fg-muted);
+		cursor: pointer;
+	}
+
+	.color-reset:hover:not(:disabled) {
+		background: var(--color-neutral-muted);
+		color: var(--color-fg-default);
+	}
+
+	.color-reset.hidden {
+		visibility: hidden;
+	}
+
+	.theme-source {
+		font-family: var(--code-font, ui-monospace, monospace);
+	}
+
+	.settings-subheading {
+		margin: 18px 0 4px;
+		font-size: 11px;
+		font-weight: 600;
+		letter-spacing: 0.04em;
+		text-transform: uppercase;
+		color: var(--color-fg-muted);
 	}
 
 	.reset-text-btn.disabled {
@@ -1859,11 +2235,21 @@
 		min-width: 0;
 	}
 
+	/* Deletes the imported theme the picker shows; only there while one is. */
 	.delete-theme {
-		align-self: flex-end;
+		margin-right: 10px;
+		padding: 0;
+		border: none;
+		background: transparent;
 		color: var(--color-danger-fg);
 		font-size: 12px;
-		padding: 0;
+		white-space: nowrap;
+		flex-shrink: 0;
+		cursor: pointer;
+	}
+
+	.delete-theme:hover {
+		text-decoration: underline;
 	}
 
 	.toolbar-settings {

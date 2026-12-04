@@ -4,6 +4,8 @@ import type { InlineWrapToolId, LineMarkerToolId } from './editorToolbar.js';
 import { t, type LanguageCode } from './i18n.js';
 import type { TableOperation } from './tableEditing.js';
 import type { ViewerCommand } from './viewerKeymap.js';
+import { monacoKeybindingOf } from './chords.js';
+import { recordedChords } from './shortcuts.js';
 
 /**
  * The editor's keymap: every action it registers (id, translated label,
@@ -73,6 +75,20 @@ export type EditorActionDeps = {
  * re-registers the whole set when the UI language changes.
  */
 export function editorActions(deps: EditorActionDeps, lang: LanguageCode): Monaco.editor.IActionDescriptor[] {
+	// A row the user recorded chords for in Settings is bound to those instead,
+	// and an unbound row keeps its action (palette, menu) with no chord at all.
+	const platform = deps.isMac ? 'macos' : 'windows';
+	return builtinEditorActions(deps, lang).map((action) => {
+		const chords = recordedChords(action.id);
+		if (!chords) return action;
+		const keybindings = chords
+			.map((chord) => monacoKeybindingOf(chord, deps.monaco, platform))
+			.filter((binding): binding is number => binding !== null);
+		return { ...action, keybindings };
+	});
+}
+
+function builtinEditorActions(deps: EditorActionDeps, lang: LanguageCode): Monaco.editor.IActionDescriptor[] {
 	const {
 		monaco,
 		settings,

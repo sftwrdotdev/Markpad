@@ -32,6 +32,7 @@
  */
 import type { ViewerCommand } from './viewerKeymap.js';
 import type { TranslationKey } from './i18n.js';
+import { type ChordKeystroke, isChord, keystrokeMatches, keystrokeOfChord, normalizeChord } from './chords.js';
 
 type ShortcutGroup = 'file' | 'edit' | 'keys' | 'view' | 'window';
 
@@ -587,25 +588,143 @@ export function formatChord(chord: string, modifier: 'Cmd' | 'Ctrl'): string {
 
 const byId = new Map(SHORTCUTS.map((entry) => [entry.id, entry]));
 
+/** The chords the user recorded, by row id. An empty list unbinds the row. */
+export type ShortcutOverrides = Readonly<Record<string, readonly string[]>>;
+
+/**
+ * The stored shortcut overrides with anything that is not a list of chords
+ * dropped, so a hand-edited settings file cannot hand the menu an accelerator
+ * like a lone `Mod`, which would stop the whole macOS menu being built.
+ */
+export function normalizeShortcutOverrides(value: Record<string, unknown> | null | undefined): Record<string, string[]> {
+	const result: Record<string, string[]> = {};
+	for (const [id, chords] of Object.entries(value ?? {})) {
+		if (Array.isArray(chords) && chords.every((chord) => typeof chord === 'string' && isChord(chord))) {
+			result[id] = [...chords];
+		}
+	}
+	return result;
+}
+
+let overrideSource: () => ShortcutOverrides = () => ({});
+
+/**
+ * Where the user's recorded chords are read from. The settings store points
+ * this at its own field, so every reader below (panel, menu, toolbar tooltip,
+ * both dispatchers) reads one value, and a reader inside a Svelte effect or
+ * template re-runs when it changes. Without a source the registry is the
+ * defaults, which is what the tests of the defaults see.
+ */
+export function setShortcutOverrideSource(source: () => ShortcutOverrides): void {
+	overrideSource = source;
+}
+
+/**
+ * Whether the user can record a chord for this row. Not the contextual keys,
+ * which are one key meaning several things; not Monaco's own Undo and Redo, or
+ * Cut and Paste, which are bound by Monaco or by name; not Quit, which macOS
+ * answers in the native menu; and not a row whose chords run different
+ * commands, which one recorded chord could not say.
+ */
+export function isRebindable(entry: ShortcutEntry): boolean {
+	if (entry.group === 'keys' || entry.monacoCommand || entry.editorCommand || entry.documentExempt) return false;
+	return entry.editorAction === true || entry.documentCommands?.length === 1;
+}
+
+/**
+ * Chords the document keymap answers for a row without the registry listing
+ * them: Zoom In takes `+` as well as `=`, and `+` is Shift+= on a US layout.
+ * Not printed in the panel, but taken all the same, so a recording cannot
+ * claim one and a row recorded away from its defaults gives them up too.
+ */
+const UNLISTED_CHORDS: Readonly<Record<string, readonly string[]>> = {
+	'view-zoom-in': ['Mod+Shift+='],
+};
+
+function defaultChordsOf(entry: ShortcutEntry): readonly string[] {
+	return [...entry.chords, ...(UNLISTED_CHORDS[entry.id] ?? [])];
+}
+
+/** The chords this row answers now: the user's, or the registry's. */
+export function chordsFor(entry: ShortcutEntry): readonly string[] {
+	if (!isRebindable(entry)) return entry.chords;
+	return overrideSource()[entry.id] ?? entry.chords;
+}
+
+/** The chords `id` answers now, or the registry's if there is no such row. */
+export function chordsForId(id: string): readonly string[] {
+	const entry = byId.get(id);
+	return entry ? chordsFor(entry) : [];
+}
+
+/** The chords the user recorded for `id`, or `undefined` if they recorded none. */
+export function recordedChords(id: string): readonly string[] | undefined {
+	const entry = byId.get(id);
+	return entry && isRebindable(entry) ? overrideSource()[id] : undefined;
+}
+
+/**
+ * What the built-in document keymap should be asked about for this keystroke.
+ *
+ * A chord the user recorded for a row is translated into that row's default
+ * chord, so the keymap's own conditions on the row still hold. A default chord
+ * the user took off its row is `null`: the row no longer answers it. Anything
+ * else is the keystroke itself.
+ */
+export function keystrokeForKeymap<E extends ChordKeystroke>(e: E, platform: ShortcutPlatform): E | ChordKeystroke | null {
+	const overrides = overrideSource();
+	let released = false;
+	for (const [id, chords] of Object.entries(overrides)) {
+		const entry = byId.get(id);
+		if (!entry?.documentCommands || !isRebindable(entry) || !entry.chords[0]) continue;
+		if (chords.some((chord) => keystrokeMatches(e, chord, platform))) return keystrokeOfChord(entry.chords[0], platform);
+		if (defaultChordsOf(entry).some((chord) => keystrokeMatches(e, chord, platform))) released = true;
+	}
+	return released ? null : e;
+}
+
+/**
+ * The row other than `id` that already answers `chord`, if any — what a new
+ * recording would collide with. Rows that cannot be rebound count too: their
+ * chords are taken just the same.
+ */
+export function chordOwner(chord: string, id: string, platform: ShortcutPlatform): ShortcutEntry | undefined {
+	const wanted = normalizeChord(chord, platform);
+	return SHORTCUTS.find((entry) => {
+		if (entry.id === id) return false;
+		const answered = recordedChords(entry.id) ?? defaultChordsOf(entry);
+		return answered.some((c) => normalizeChord(c, platform) === wanted);
+	});
+}
+
 /**
  * The single chord a one-line consumer shows for `id`, or `undefined` when the
  * command has no shortcut. This is what the app menu and the toolbar tooltip
  * call, so neither of them holds a literal any more.
  */
 export function shortcutLabel(id: string, modifier: 'Cmd' | 'Ctrl'): string | undefined {
-	const entry = byId.get(id);
-	return entry ? formatChord(entry.chords[0], modifier) : undefined;
+	const chord = chordsForId(id)[0];
+	return chord === undefined ? undefined : formatChord(chord, modifier);
 }
 
 type ShortcutSection = {
 	group: ShortcutGroup;
 	labelKey: TranslationKey;
-	entries: ReadonlyArray<{ id: string; labelKey: TranslationKey; hintKey?: TranslationKey; chords: string[] }>;
+	entries: ReadonlyArray<{
+		id: string;
+		labelKey: TranslationKey;
+		hintKey?: TranslationKey;
+		chords: string[];
+		rebindable: boolean;
+		/** The user recorded this row's chords. */
+		changed: boolean;
+	}>;
 };
 
 /** The whole registry, grouped and rendered for `platform` — what the panel draws. */
 export function shortcutSections(platform: ShortcutPlatform): ShortcutSection[] {
 	const modifier = modifierFor(platform);
+	const overrides = overrideSource();
 	return SHORTCUT_GROUPS.map(({ group, labelKey }) => ({
 		group,
 		labelKey,
@@ -613,7 +732,9 @@ export function shortcutSections(platform: ShortcutPlatform): ShortcutSection[] 
 			id: entry.id,
 			labelKey: (platform === 'macos' && entry.macosLabelKey) || entry.labelKey,
 			hintKey: entry.hintKey,
-			chords: entry.chords.map((chord) => formatChord(chord, modifier)),
+			chords: chordsFor(entry).map((chord) => formatChord(chord, modifier)),
+			rebindable: isRebindable(entry),
+			changed: isRebindable(entry) && entry.id in overrides,
 		})),
 	}));
 }

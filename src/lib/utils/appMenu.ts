@@ -2,7 +2,7 @@ import type { Resource } from '@tauri-apps/api/core';
 import { CheckMenuItem, Menu, MenuItem, Submenu, type PredefinedMenuItemOptions } from '@tauri-apps/api/menu';
 
 import { t, type LanguageCode } from './i18n.js';
-import { SHORTCUTS } from './shortcuts.js';
+import { chordsFor, SHORTCUTS } from './shortcuts.js';
 import type { ViewMode } from './titlebarToolbar.js';
 import type { ViewerCommand } from './viewerKeymap.js';
 
@@ -59,6 +59,11 @@ export type MenuState = {
 	readonly showTabs: boolean;
 	readonly showEditorToolbar: boolean;
 	readonly previewFullWidth: boolean;
+	/**
+	 * Settings is recording a shortcut. The menu keeps its items but drops their
+	 * accelerators, so the chord being recorded reaches the recorder.
+	 */
+	readonly withoutAccelerators?: boolean;
 };
 
 /**
@@ -66,10 +71,14 @@ export type MenuState = {
  * of the row's chords when it has several (New File is ⌘T and ⌘N; macOS menus
  * print ⌘N).
  */
-function acceleratorOf(shortcutId: string, chord = 0): string {
+function acceleratorOf(shortcutId: string, chord = 0): string | undefined {
 	const entry = SHORTCUTS.find((row) => row.id === shortcutId);
 	if (!entry?.chords[chord]) throw new Error(`no chord ${chord} for ${shortcutId}`);
-	return entry.chords[chord].replace(/\bMod\b/, 'CmdOrCtrl');
+	// A chord the user recorded replaces the row's whole list, so the menu
+	// prints its first one; a row the user unbound has no accelerator.
+	const chords = chordsFor(entry);
+	const shown = chords === entry.chords ? chords[chord] : chords[0];
+	return shown?.replace(/\bMod\b/, 'CmdOrCtrl');
 }
 
 const separator: MenuNode = { kind: 'separator' };
@@ -80,7 +89,7 @@ export function buildMenuModel(state: MenuState): MenuNode[] {
 		kind: 'item',
 		text,
 		action,
-		...(shortcutId ? { accelerator: acceleratorOf(shortcutId, chord) } : {}),
+		...(shortcutId && !state.withoutAccelerators ? { accelerator: acceleratorOf(shortcutId, chord) } : {}),
 	});
 	const viewer = (text: string, command: ViewerCommand, shortcutId?: string, chord?: number) =>
 		item(text, { viewer: command }, shortcutId, chord);
@@ -90,7 +99,7 @@ export function buildMenuModel(state: MenuState): MenuNode[] {
 		kind: 'item',
 		text,
 		action: { editor: actionId },
-		accelerator: acceleratorOf(actionId),
+		...(state.withoutAccelerators ? {} : { accelerator: acceleratorOf(actionId) }),
 		enabled: state.hasEditorPane,
 	});
 	// Named after the state, checked while it is on (macOS convention).
@@ -100,7 +109,7 @@ export function buildMenuModel(state: MenuState): MenuNode[] {
 		action,
 		checked,
 		enabled,
-		...(shortcutId ? { accelerator: acceleratorOf(shortcutId) } : {}),
+		...(shortcutId && !state.withoutAccelerators ? { accelerator: acceleratorOf(shortcutId) } : {}),
 	});
 	const split = state.viewMode === 'split';
 
