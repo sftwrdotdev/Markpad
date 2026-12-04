@@ -177,6 +177,30 @@ function arrowChordsBelongToField(target: EventTarget | null | undefined): boole
 }
 
 /**
+ * The character US English types on this key, or null for a key that types
+ * none. Keyed by position (`e.code`), so it is the same on every layout.
+ */
+function usKeyAt(code: string): string | null {
+	const letterOrDigit = /^(?:Key([A-Z])|Digit([0-9]))$/.exec(code);
+	if (letterOrDigit) return (letterOrDigit[1] ?? letterOrDigit[2]).toLowerCase();
+	return US_PUNCTUATION[code] ?? null;
+}
+
+/** The unshifted US character of each punctuation key a chord below names. */
+const US_PUNCTUATION: Readonly<Record<string, string>> = {
+	Comma: ',',
+	Period: '.',
+	Minus: '-',
+	Equal: '=',
+	Slash: '/',
+	Semicolon: ';',
+	Quote: "'",
+	Backquote: '`',
+	BracketLeft: '[',
+	BracketRight: ']',
+};
+
+/**
  * The command this keystroke means, or null for one the app does not bind.
  *
  * Null is also the answer for a chord that is *deliberately* left to something
@@ -195,8 +219,25 @@ export function viewerCommandFor(e: KeyStroke, context: KeyContext): ViewerComma
 
 function builtinCommandFor(e: KeyStroke, context: KeyContext): ViewerCommand | null {
 
+	// The character the key typed first, so a Latin layout keeps the letter
+	// printed on the key: AZERTY's W is `Mod+W`, and its comma, which sits where
+	// US English has M, is `Mod+,`. A keystroke that means nothing that way, and
+	// typed no Latin letter or digit, is read by position. That is what reaches
+	// the chords on a layout that types no Latin letters: Russian types `е` where
+	// US English has T, Hebrew types `/` where it has Q. A letter is never read
+	// by position, or AZERTY's Ctrl+Z would close the document as Ctrl+W.
+	// Monaco matches by position throughout, which is why the editor never had
+	// this problem (#1130).
+	const typed = e.key.toLowerCase();
+	const command = commandForKey(e, context, typed);
+	if (command || /^[a-z0-9]$/.test(typed)) return command;
+	const position = usKeyAt(e.code);
+	return position !== null && position !== typed ? commandForKey(e, context, position) : null;
+}
+
+/** `viewerCommandFor`, with the key already decided. */
+function commandForKey(e: KeyStroke, context: KeyContext, key: string): ViewerCommand | null {
 	const cmdOrCtrl = e.ctrlKey || e.metaKey;
-	const key = e.key.toLowerCase();
 	const code = e.code;
 
 	/*

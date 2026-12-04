@@ -11,6 +11,7 @@ import type { ViewerCommand } from '../src/lib/utils/viewerKeymap.js';
 import { tabListMenuItems, tabMenuItems } from '../src/lib/utils/tabContextMenu.js';
 import { translations } from './allTranslations.js';
 import { type Chord, documentKeymap, PLATFORMS, toMonacoLabel, viewerCommandCalls } from './keymapHarness.js';
+import { viewerCommandFor } from '../src/lib/utils/viewerKeymap.js';
 
 describe('shortcut registry', () => {
 	/*
@@ -869,6 +870,49 @@ describe('open shortcut in preview', () => {
 		for (const chord of ['Ctrl+Shift+O', 'Alt+Ctrl+O']) {
 			assert.equal(documentKeymap('windows').get(chord), undefined, chord);
 		}
+	});
+});
+
+describe('shortcuts on other keyboard layouts', () => {
+	// #1130: on a Russian layout the preview answered almost none of its Ctrl
+	// chords, because each branch compared `e.key` with a Latin letter and the
+	// key where US English has T types `е`. The editor was fine: Monaco matches
+	// by key position.
+	const RUSSIAN: Record<string, string> = {
+		KeyQ: 'й', KeyW: 'ц', KeyE: 'у', KeyR: 'к', KeyT: 'е', KeyY: 'н', KeyU: 'г', KeyI: 'ш', KeyO: 'щ', KeyP: 'з',
+		KeyA: 'ф', KeyS: 'ы', KeyD: 'в', KeyF: 'а', KeyG: 'п', KeyH: 'р', KeyJ: 'о', KeyK: 'л', KeyL: 'д',
+		KeyZ: 'я', KeyX: 'ч', KeyC: 'с', KeyV: 'м', KeyB: 'и', KeyN: 'т', KeyM: 'ь',
+		BracketLeft: 'х', BracketRight: 'ъ', Comma: 'б', Period: 'ю',
+	};
+	// Hebrew types ASCII punctuation on two letter keys, Q and W, so a rule that
+	// only reads the position of non-ASCII keys would still lose Ctrl+Q and Ctrl+W.
+	const HEBREW: Record<string, string> = {
+		KeyQ: '/', KeyW: "'", KeyE: 'ק', KeyR: 'ר', KeyT: 'א', KeyY: 'ט', KeyU: 'ו', KeyI: 'ן', KeyO: 'ם', KeyP: 'פ',
+		KeyA: 'ש', KeyS: 'ד', KeyD: 'ג', KeyF: 'כ', KeyG: 'ע', KeyH: 'י', KeyJ: 'ח', KeyK: 'ל', KeyL: 'ך',
+		KeyZ: 'ז', KeyX: 'ס', KeyC: 'ב', KeyV: 'ה', KeyB: 'נ', KeyN: 'מ', KeyM: 'צ',
+		BracketLeft: ']', BracketRight: '[', Comma: 'ת', Period: 'ץ',
+	};
+
+	for (const [name, layout] of [['Russian', RUSSIAN], ['Hebrew', HEBREW]] as const) {
+		test(`a ${name} layout reaches every chord a US layout does, from the same keys`, () => {
+			for (const platform of PLATFORMS) {
+				const us = documentKeymap(platform.osType);
+				const other = documentKeymap(platform.osType, ({ key, code }) => layout[code] ?? key);
+				assert.deepEqual(Object.fromEntries(other), Object.fromEntries(us), platform.name);
+			}
+		});
+	}
+
+	test('a Latin layout keeps the character printed on the key', () => {
+		// AZERTY swaps Z and W and puts the comma where US English has M. Ctrl plus
+		// the key printed W closes the document, as on QWERTY, and Ctrl plus the key
+		// printed with a comma opens Settings.
+		const reading = { mode: 'app', osType: 'windows', isSplit: false, overlayOpen: false, dialogOpen: false, isEditing: false, editorHasFocus: false } as const;
+		const press = (key: string, code: string) =>
+			viewerCommandFor({ key, code, ctrlKey: true, metaKey: false, shiftKey: false, altKey: false }, reading);
+		assert.equal(press('w', 'KeyZ'), 'close-file');
+		assert.equal(press('z', 'KeyW'), null);
+		assert.equal(press(',', 'KeyM'), 'open-settings');
 	});
 });
 
