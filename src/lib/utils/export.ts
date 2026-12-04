@@ -62,6 +62,8 @@ export interface ExportContext {
 	appearance: ExportAppearance;
 	/** Every Newline Breaks the Line. Off, the export drops the soft `<br>`s the preview hides. */
 	newlineBreaks: boolean;
+	/** Alternating Table Rows. Off, the exported article gets `table-plain`, as the preview does (#849). */
+	tableZebra: boolean;
 	/**
 	 * Mermaid's theme name for the appearance this export is being made in.
 	 * Unlike the PDF route — paper is always white, so that one forces a light
@@ -164,6 +166,8 @@ export interface ExportDocumentInput {
 	/** See `ExportContext.contentWidth` and `exportContentMaxWidth`. */
 	contentWidth: number | null;
 	appearance: ExportAppearance;
+	/** See `ExportContext.tableZebra`. */
+	tableZebra: boolean;
 }
 
 /**
@@ -307,7 +311,7 @@ ${appearance}
 </style>
 </head>
 <body>
-<article class="markdown-body">
+<article class="markdown-body${input.tableZebra ? '' : ' table-plain'}">
 ${input.articleHtml}
 </article>
 </body>
@@ -514,6 +518,7 @@ export async function exportAsHtml(ctx: ExportContext): Promise<ExportHtmlResult
 		articleHtml: article.root.innerHTML,
 		contentWidth: ctx.contentWidth,
 		appearance: ctx.appearance,
+		tableZebra: ctx.tableZebra,
 	});
 
 	try {
@@ -575,6 +580,7 @@ export async function exportAsPdf(ctx: PdfExportContext): Promise<string | null>
 	);
 	ctx.printRoot.replaceChildren(...Array.from(article.root.childNodes));
 	ctx.printRoot.style.setProperty('--preview-max-width', exportContentMaxWidth(ctx.contentWidth));
+	ctx.printRoot.classList.toggle('table-plain', !ctx.tableZebra);
 	for (const [property, value] of appearanceDeclarations(ctx.appearance)) {
 		ctx.printRoot.style.setProperty(property, value);
 	}

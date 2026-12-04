@@ -2950,6 +2950,7 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 									class:toc-in-gutter={settings.showToc && !settings.pinnedToc && !isOverhanging}
 									class:table-breakout={settings.previewTableBreakout}
 									class:table-fit={!settings.previewTableScroll}
+									class:table-plain={!settings.previewTableZebra}
 									class:soft-breaks={!settings.previewNewlineBreaks}
 									onscroll={handleScroll}
 									onclick={handleLinkClick}
