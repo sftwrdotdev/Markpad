@@ -85,6 +85,7 @@ export default {
         tocFollowsScroll: 'Vị trí cuộn',
         previewCursor: 'Nhấp trong bản xem trước để đặt con trỏ',
         previewOccurrences: 'Tô sáng các từ trùng với vùng chọn',
+        previewWordCount: 'Đếm từ',
         previewAnnotations: 'Tô sáng tạm thời (menu chuột phải)',
         previewTableBreakout: 'Bảng rộng được vượt độ rộng tối đa',
         previewTableScroll: 'Cuộn bảng rộng',

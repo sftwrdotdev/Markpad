@@ -85,6 +85,7 @@ export default {
         tocFollowsScroll: 'Posição de rolagem',
         previewCursor: 'Clicar na pré-visualização posiciona o cursor',
         previewOccurrences: 'Destacar correspondências da seleção',
+        previewWordCount: 'Contagem de palavras',
         previewAnnotations: 'Destaque temporário (menu de contexto)',
         previewTableBreakout: 'Tabelas largas podem exceder a largura máxima',
         previewTableScroll: 'Rolar tabelas largas',

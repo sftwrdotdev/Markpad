@@ -85,6 +85,7 @@ export default {
         tocFollowsScroll: 'Pozycja przewijania',
         previewCursor: 'Kliknięcie w podglądzie ustawia kursor',
         previewOccurrences: 'Wyróżniaj wystąpienia zaznaczenia',
+        previewWordCount: 'Liczba słów',
         previewAnnotations: 'Tymczasowe wyróżnienie (menu kontekstowe)',
         previewTableBreakout: 'Szerokie tabele mogą przekraczać maks. szerokość',
         previewTableScroll: 'Przewijaj szerokie tabele',

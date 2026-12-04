@@ -105,6 +105,7 @@ export default {
         tocFollowsScroll: '捲動位置',
         previewCursor: '在預覽中點擊放置游標',
         previewOccurrences: '選取同詞醒目提示',
+        previewWordCount: '字數統計',
         previewAnnotations: '暫時醒目提示(右鍵選單)',
         previewTableBreakout: '寬表格可超出最大寬度',
         previewTableScroll: '寬表格橫向捲動',

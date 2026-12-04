@@ -85,6 +85,7 @@ export default {
         tocFollowsScroll: '스크롤 위치',
         previewCursor: '미리보기 클릭으로 커서 배치',
         previewOccurrences: '선택한 단어와 같은 항목 강조',
+        previewWordCount: '단어 수',
         previewAnnotations: '임시 강조 표시(오른쪽 클릭 메뉴)',
         previewTableBreakout: '넓은 표는 최대 너비를 넘을 수 있음',
         previewTableScroll: '넓은 표 스크롤',

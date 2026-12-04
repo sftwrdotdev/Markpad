@@ -177,6 +177,7 @@ const en = {
         tocFollowsScroll: 'Scroll Position',
         previewCursor: 'Click in Preview Places Cursor',
         previewOccurrences: 'Highlight Matches of Selection',
+        previewWordCount: 'Word Count',
         previewAnnotations: 'Temporary Highlights (Right-Click Menu)',
         previewTableBreakout: 'Wide Tables Can Exceed Max Width',
         previewTableScroll: 'Scroll Wide Tables',

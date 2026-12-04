@@ -85,6 +85,7 @@ export default {
         tocFollowsScroll: 'Position de défilement',
         previewCursor: 'Un clic dans l’aperçu place le curseur',
         previewOccurrences: 'Surligner les occurrences de la sélection',
+        previewWordCount: 'Nombre de mots',
         previewAnnotations: 'Surlignage temporaire (menu contextuel)',
         previewTableBreakout: 'Les tableaux larges peuvent dépasser la largeur max.',
         previewTableScroll: 'Faire défiler les tableaux larges',

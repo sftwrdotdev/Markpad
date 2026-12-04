@@ -1,8 +1,12 @@
 import assert from 'node:assert/strict';
-import { afterAll, describe, test } from 'vitest';
+import { flushSync } from 'svelte';
+import { afterAll, describe, test, vi } from 'vitest';
 
 import { editorActions, type EditorActionDeps } from '../src/lib/utils/editorActions.js';
-import { countWords } from '../src/lib/utils/wordCount.js';
+import { countWords, documentCounts, previewShowsCount, type DocumentCounts } from '../src/lib/utils/wordCount.js';
+import { followPreviewCounts, PREVIEW_COUNT_DELAY_MS } from '../src/lib/utils/previewCountEffect.svelte.js';
+import { runeEffect } from './runeEffect.svelte.js';
+import { runeProps } from './runeProps.svelte.js';
 import { isAltGraphChord } from '../src/lib/utils/viewerKeymap.js';
 import { contextMenuFor, editorContextMenuItems, type EditorMenuPane } from '../src/lib/utils/viewerContextMenu.js';
 import { type LanguageCode, loadLocale, t } from '../src/lib/utils/i18n.js';
@@ -64,6 +68,71 @@ describe('word count', () => {
 		// horizontal rule and now goes with them: it used to count as a word only
 		// because `_` is in `\w`.
 		assert.equal(countWords('--- *** ### ___'), 0);
+	});
+});
+
+// #954: the count lived only in the editor's status bar, so reading mode had
+// none. The preview has its own setting for it.
+describe('word count in the preview', () => {
+	const on = { previewWordCount: true, zenMode: false };
+
+	test('the preview shows the count whenever it is on screen and its setting is on', () => {
+		// Reading mode and split view alike: the setting is the preview's own.
+		assert.equal(previewShowsCount(on, true), true);
+		assert.equal(previewShowsCount({ ...on, previewWordCount: false }, true), false);
+	});
+
+	test('no preview on screen, or zen mode, means no preview count', () => {
+		assert.equal(previewShowsCount(on, false), false);
+		assert.equal(previewShowsCount({ ...on, zenMode: true }, true), false);
+	});
+
+	test('the preview counts the markdown source, as the editor does', () => {
+		const source = '# Title\n\n**Bold** 中文 [link](https://example.com)\r\n';
+		// Title, Bold, 中, 文, and the link as one token. Characters are UTF-16
+		// units including the CRLF, the unit Monaco's `getValueLength` reports.
+		assert.deepEqual(documentCounts(source), { words: 5, characters: source.length });
+		assert.equal(documentCounts(source).words, countWords(source));
+	});
+});
+
+// #954 review: in split view the source changes on every keystroke, and a
+// count is ~400 ms on a 1 MB document, so it waits for a pause in typing.
+describe('the preview count waits for a pause in typing', () => {
+	function follow() {
+		const state = runeProps({ source: 'one two', document: 'a' as string | null, shown: true });
+		let counts: { readonly current: DocumentCounts | null } = { current: null };
+		const dispose = runeEffect(() => {
+			counts = followPreviewCounts(() => state.source, () => state.document, () => state.shown);
+		});
+		flushSync();
+		return { state, counts: () => counts.current, dispose };
+	}
+
+	test('an edit is counted after the pause, a new document or showing the bar at once', () => {
+		vi.useFakeTimers();
+		try {
+			const run = follow();
+			assert.deepEqual(run.counts(), { words: 2, characters: 7 }, 'counted as soon as it is shown');
+
+			run.state.source = 'one two three';
+			flushSync();
+			assert.equal(run.counts()?.words, 2, 'a keystroke does not count at once');
+			vi.advanceTimersByTime(PREVIEW_COUNT_DELAY_MS);
+			assert.equal(run.counts()?.words, 3);
+
+			run.state.document = 'b';
+			run.state.source = 'x';
+			flushSync();
+			assert.equal(run.counts()?.words, 1, 'another document is never shown with the old count');
+
+			run.state.shown = false;
+			flushSync();
+			assert.equal(run.counts(), null);
+			run.dispose();
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 });
 

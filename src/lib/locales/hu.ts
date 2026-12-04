@@ -85,6 +85,7 @@ export default {
         tocFollowsScroll: 'Görgetési pozíció',
         previewCursor: 'Kattintás az előnézetben elhelyezi a kurzort',
         previewOccurrences: 'Kijelöléssel egyező szavak kiemelése',
+        previewWordCount: 'Szószám',
         previewAnnotations: 'Ideiglenes kiemelés (helyi menü)',
         previewTableBreakout: 'Széles táblázatok túlléphetik a max. szélességet',
         previewTableScroll: 'Széles táblázatok görgetése',

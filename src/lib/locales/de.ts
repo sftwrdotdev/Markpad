@@ -85,6 +85,7 @@ export default {
         tocFollowsScroll: 'Scrollposition',
         previewCursor: 'Klick in der Vorschau setzt den Cursor',
         previewOccurrences: 'Treffer der Auswahl hervorheben',
+        previewWordCount: 'Wörter zählen',
         previewAnnotations: 'Vorübergehende Hervorhebung (Kontextmenü)',
         previewTableBreakout: 'Breite Tabellen dürfen die maximale Breite überschreiten',
         previewTableScroll: 'Breite Tabellen scrollen',

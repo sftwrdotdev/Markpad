@@ -85,6 +85,7 @@ export default {
         tocFollowsScroll: 'Vierityskohta',
         previewCursor: 'Napsautus esikatselussa sijoittaa kohdistimen',
         previewOccurrences: 'Korosta valinnan osumat',
+        previewWordCount: 'Sanamäärä',
         previewAnnotations: 'Väliaikainen korostus (pikavalikko)',
         previewTableBreakout: 'Leveät taulukot saavat ylittää enimmäisleveyden',
         previewTableScroll: 'Vieritä leveitä taulukoita',
