@@ -10,7 +10,7 @@ import type { Tab } from '../stores/tabs.svelte.js';
 import type { EditorDocument } from './editorDocument.svelte.js';
 import type { EditorJumps } from './editorJumps.js';
 import {
-	createDocumentOutline,
+	type createDocumentOutline,
 	MARKDOWN_COMPLETION_TRIGGERS,
 	provideMarkdownCompletionItems,
 } from './markdownCompletion.js';
@@ -33,6 +33,8 @@ export type MountEditorDeps = {
 	jumps: Pick<EditorJumps, 'spendPending'>;
 	tabs: { readonly activeTabId: string | null; readonly activeTab: MountedTab | null | undefined };
 	settings: typeof SettingsStore;
+	/** This document's headings and folds, shared with the editor's heading styles so one parse serves both. */
+	outline: ReturnType<typeof createDocumentOutline>;
 	value: string;
 	language: string;
 	theme: () => string;
@@ -226,7 +228,7 @@ export function mountEditor(deps: MountEditorDeps): () => void {
 
 	// This document's headings and block folds, from Rust, cached per model
 	// version: utils/markdownCompletion.ts.
-	const { documentOutline, headingAnchors } = createDocumentOutline();
+	const { documentOutline, headingAnchors } = deps.outline;
 
 	// The colours that come from the renderer rather than from the grammar's
 	// regexes (`utils/semanticTokens.ts`). Registered once per editor, beside the

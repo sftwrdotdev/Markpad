@@ -257,6 +257,7 @@ export const SETTINGS_PANES: Record<'editor' | 'preview' | 'appearance' | 'color
 				toggle: (s) => s.toggleZenMode(),
 			},
 			{ kind: 'toggle', id: 'appearance-focus-mode', labelKey: 'settings.focusMode', hintKey: 'settings.focusModeHint', key: 'focusMode' },
+			{ kind: 'toggle', id: 'appearance-editor-heading-sizes', labelKey: 'settings.editorHeadingSizes', hintKey: 'settings.editorHeadingSizesHint', key: 'editorHeadingSizes' },
 			{ kind: 'toggle', id: 'appearance-typewriter-mode', labelKey: 'settings.typewriterMode', hintKey: 'settings.typewriterModeHint', key: 'typewriterMode' },
 		],
 	},
