@@ -172,6 +172,49 @@ export function toggleFold(host: FoldHost, key: string): void {
 	if (region) applyFold(region, !region.content.classList.contains(COLLAPSED_CLASS));
 }
 
+/**
+ * Put every fold in `regions` in one state, recording the deviations in one
+ * write. A fold's state in the source is what its current state and its
+ * recorded deviation leave over, so a `> [!note]-` callout opened by this goes
+ * into the set and a heading does not.
+ */
+function setFolds(host: FoldHost, regions: readonly FoldRegion[], collapsed: boolean): void {
+	const next = new Set(host.folds);
+	for (const region of regions) {
+		const shut = region.content.classList.contains(COLLAPSED_CLASS);
+		const foldedInSource = shut !== host.folds.has(region.key);
+		if (collapsed !== foldedInSource) next.add(region.key);
+		else next.delete(region.key);
+	}
+	host.setFolds(next);
+	for (const region of regions) applyFold(region, collapsed);
+}
+
+/** Every fold inside `scope`, in document order. */
+function foldRegionsIn(scope: Element): FoldRegion[] {
+	return Array.from(scope.querySelectorAll(`[${FOLD_KEY_ATTR}]`)).flatMap((head) => regionOfHead(head) ?? []);
+}
+
+/** Fold or unfold every heading and foldable callout in the document on screen (#973). */
+export function setAllFolds(host: FoldHost, collapsed: boolean): void {
+	if (host.root) setFolds(host, foldRegionsIn(host.root), collapsed);
+}
+
+/**
+ * Toggle this fold and put every fold inside it in the same state — what an
+ * Alt-click on a fold control does (#973). A nested heading sits inside its
+ * parent's content wrapper, so "inside" is the DOM's own nesting.
+ */
+export function toggleFoldRecursive(host: FoldHost, key: string): void {
+	const region = host.root ? foldRegionByKey(host.root, key) : null;
+	if (!region) {
+		toggleFold(host, key);
+		return;
+	}
+	const collapsed = !region.content.classList.contains(COLLAPSED_CLASS);
+	setFolds(host, [region, ...foldRegionsIn(region.content)], collapsed);
+}
+
 /** Open this fold if it is shut — what find asks for on the way to a match. */
 export function revealFold(host: FoldHost, key: string): void {
 	const region = host.root ? foldRegionByKey(host.root, key) : null;
@@ -192,13 +235,14 @@ const FOLD_CONTROL_SELECTOR = '.header-fold-icon, .callout-toggle';
  * `false` is an ordinary click — a link, or text — and still the caller's to
  * deal with. `true` is a fold control, even in the case where it names no
  * region: the click belonged to the fold either way and is not also a link.
+ * `recursive` takes everything inside the fold along with it.
  */
-export function toggleFoldFromClick(host: FoldHost, target: Element): boolean {
+export function toggleFoldFromClick(host: FoldHost, target: Element, recursive = false): boolean {
 	const control = target.closest(FOLD_CONTROL_SELECTOR);
 	if (!control) return false;
 
 	const region = foldRegionAt(control);
-	if (region) toggleFold(host, region.key);
+	if (region) (recursive ? toggleFoldRecursive : toggleFold)(host, region.key);
 	return true;
 }
 

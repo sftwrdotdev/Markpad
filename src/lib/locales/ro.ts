@@ -292,6 +292,8 @@ export default {
         lowercase: 'Transformă în minuscule',
         titleCase: 'Majusculă la începutul fiecărui cuvânt',
         insertTable: 'Inserare tabel',
+        foldAll: 'Restrânge tot',
+        unfoldAll: 'Extinde tot',
         insertCallout: 'Inserare casetă',
         insertTableRow: 'Inserare rând dedesubt',
         deleteTableRow: 'Ștergere rând',

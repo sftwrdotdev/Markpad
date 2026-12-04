@@ -292,6 +292,8 @@ export default {
         lowercase: 'Skift til små bogstaver',
         titleCase: 'Stort begyndelsesbogstav i hvert ord',
         insertTable: 'Indsæt tabel',
+        foldAll: 'Fold alle sammen',
+        unfoldAll: 'Fold alle ud',
         insertCallout: 'Indsæt callout',
         insertTableRow: 'Indsæt række nedenfor',
         deleteTableRow: 'Slet række',

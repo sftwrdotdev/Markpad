@@ -296,6 +296,8 @@ export default {
         lowercase: '转换为小写',
         titleCase: '每个单词首字母大写',
         insertTable: '插入表格',
+        foldAll: '全部折叠',
+        unfoldAll: '全部展开',
         insertCallout: '插入标注块',
         insertTableRow: '在下方插入行',
         deleteTableRow: '删除行',

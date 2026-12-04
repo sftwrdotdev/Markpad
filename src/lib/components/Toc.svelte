@@ -41,7 +41,8 @@
 		activeLine?: RendererLine | null;
 		onBeforeJump?: () => void;
 		foldOverrides?: Set<string>;
-		ontoggleFold?: (key: string) => void;
+		/** `recursive` is an Alt-click, which takes every fold inside along. */
+		ontoggleFold?: (key: string, recursive: boolean) => void;
 		oncopyref?: (text: string, slug: string) => void;
 		oncontext?: (e: MouseEvent, item: TocItem) => void;
 		onjump?: (id: string, text: string, sourceLine: RendererLine | null) => void;
@@ -214,7 +215,7 @@
 					</button>
 					{:else}
 						<div class="toc-link-wrapper level-{item.level}">
-							<button aria-label={t('tooltip.toggleFold', settings.language)} class="toc-fold-btn {foldOverrides?.has(item.foldKey) ? 'collapsed' : ''}" style={item.hasChildren ? '' : 'visibility: hidden'} onclick={(e) => { e.stopPropagation(); ontoggleFold?.(item.foldKey); }}>
+							<button aria-label={t('tooltip.toggleFold', settings.language)} class="toc-fold-btn {foldOverrides?.has(item.foldKey) ? 'collapsed' : ''}" style={item.hasChildren ? '' : 'visibility: hidden'} onclick={(e) => { e.stopPropagation(); ontoggleFold?.(item.foldKey, e.altKey); }}>
 								<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
 							</button>
 							<button

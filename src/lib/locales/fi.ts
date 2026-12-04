@@ -292,6 +292,8 @@ export default {
         lowercase: 'Muuta pieniksi kirjaimiksi',
         titleCase: 'Jokaisen sanan alkukirjain isoksi',
         insertTable: 'Lisää taulukko',
+        foldAll: 'Kutista kaikki',
+        unfoldAll: 'Laajenna kaikki',
         insertCallout: 'Lisää huomautuslaatikko',
         insertTableRow: 'Lisää rivi alle',
         deleteTableRow: 'Poista rivi',

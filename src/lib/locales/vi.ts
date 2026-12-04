@@ -292,6 +292,8 @@ export default {
         lowercase: 'Chuyển thành chữ thường',
         titleCase: 'Viết hoa chữ cái đầu mỗi từ',
         insertTable: 'Chèn bảng',
+        foldAll: 'Thu gọn tất cả',
+        unfoldAll: 'Mở rộng tất cả',
         insertCallout: 'Chèn khối chú thích',
         insertTableRow: 'Chèn hàng bên dưới',
         deleteTableRow: 'Xóa hàng',

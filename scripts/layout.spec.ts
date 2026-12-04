@@ -4,7 +4,7 @@ import { flushSync, mount, unmount } from 'svelte';
 import { afterAll, afterEach, beforeAll, describe, expect, onTestFinished, test, vi } from 'vitest';
 
 import Toc from '../src/lib/components/Toc.svelte';
-import { collapsedFoldsAround, type FoldHost, revealFold, toggleFold, toggleFoldFromClick } from '../src/lib/utils/foldState.js';
+import { collapsedFoldsAround, type FoldHost, revealFold, setAllFolds, toggleFold, toggleFoldFromClick } from '../src/lib/utils/foldState.js';
 import { runeProps } from './runeProps.svelte.js';
 import { observeFoldLayout, type FoldLayoutObservation } from '../src/lib/utils/foldLayout.js';
 import { splitRatioAfterMove } from '../src/lib/utils/splitPanes.js';
@@ -827,6 +827,62 @@ describe('fold state per document', async () => {
 		assert.equal(reveal(body.querySelector('.markdown-alert-content .content-inner')!), false);
 		assert.deepEqual(opened, []);
 		assert.equal(app.foldsOnScreen().size, 0, 'and nothing is written down about a fold nobody touched');
+	});
+
+	// #973: fold and unfold everything at once, and Alt-click a fold control to
+	// take everything inside it along.
+	describe('folding many at once', () => {
+		// The callout starts folded (`-`), so unfolding it is a deviation to record
+		// and folding it is not.
+		const DOC = DOC_A + '<blockquote data-sourcepos="7:1-8:12"><p>[!tip]- Hint<br>the hidden text</p></blockquote>\n';
+
+		function open() {
+			reset();
+			tabManager.addTab('/notes/a.md', DOC);
+			const folds = () => tabManager.activeTab?.foldOverrides ?? new Set<string>();
+			const body = render(DOC, '/notes/a.md', folds());
+			const host: FoldHost = {
+				root: body,
+				get folds() {
+					return folds();
+				},
+				setFolds: (next) => tabManager.setTabFoldOverrides(tabManager.activeTabId!, next),
+			};
+			const shut = (b: HTMLElement) =>
+				Array.from(b.querySelectorAll('[data-fold-key]')).map((head) => [head.getAttribute('data-fold-key'), head.classList.contains('is-collapsed')]);
+			const rerender = () => render(DOC, '/notes/a.md', folds());
+			return { body, host, folds, shut, rerender };
+		}
+
+		test('fold all and unfold all reach every heading and callout, and survive a render', () => {
+			const doc = open();
+			assert.deepEqual(doc.shut(doc.body), [[FOLD_KEY, false], ['details', false], ['callout:Hint', true]]);
+
+			setAllFolds(doc.host, true);
+			assert.deepEqual(doc.shut(doc.body), [[FOLD_KEY, true], ['details', true], ['callout:Hint', true]]);
+			assert.deepEqual([...doc.folds()].sort(), ['details', FOLD_KEY]);
+			assert.deepEqual(doc.shut(doc.rerender()), doc.shut(doc.body));
+
+			setAllFolds(doc.host, false);
+			assert.deepEqual(doc.shut(doc.body), [[FOLD_KEY, false], ['details', false], ['callout:Hint', false]]);
+			assert.deepEqual([...doc.folds()], ['callout:Hint']);
+			assert.deepEqual(doc.shut(doc.rerender()), doc.shut(doc.body));
+		});
+
+		test('an Alt-click folds the section and everything inside it, and a plain click only the section', () => {
+			const doc = open();
+			setAllFolds(doc.host, false);
+			const chevron = doc.body.querySelector(`[data-fold-key="${FOLD_KEY}"] .header-fold-icon`)!;
+
+			assert.equal(toggleFoldFromClick(doc.host, chevron, true), true);
+			assert.deepEqual(doc.shut(doc.body), [[FOLD_KEY, true], ['details', true], ['callout:Hint', true]]);
+
+			toggleFoldFromClick(doc.host, chevron, true);
+			assert.deepEqual(doc.shut(doc.body), [[FOLD_KEY, false], ['details', false], ['callout:Hint', false]]);
+
+			toggleFoldFromClick(doc.host, chevron);
+			assert.deepEqual(doc.shut(doc.body), [[FOLD_KEY, true], ['details', false], ['callout:Hint', false]]);
+		});
 	});
 });
 

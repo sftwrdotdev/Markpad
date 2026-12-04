@@ -292,6 +292,8 @@ export default {
         lowercase: 'Μετατροπή σε πεζά',
         titleCase: 'Κεφαλαίο αρχικό σε κάθε λέξη',
         insertTable: 'Εισαγωγή πίνακα',
+        foldAll: 'Σύμπτυξη όλων',
+        unfoldAll: 'Ανάπτυξη όλων',
         insertCallout: 'Εισαγωγή πλαισίου σημείωσης',
         insertTableRow: 'Εισαγωγή γραμμής παρακάτω',
         deleteTableRow: 'Διαγραφή γραμμής',

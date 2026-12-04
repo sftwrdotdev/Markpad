@@ -292,6 +292,8 @@ export default {
         lowercase: 'Ubah ke huruf kecil',
         titleCase: 'Awali setiap kata dengan huruf besar',
         insertTable: 'Sisipkan Tabel',
+        foldAll: 'Ciutkan Semua',
+        unfoldAll: 'Bentangkan Semua',
         insertCallout: 'Sisipkan Callout',
         insertTableRow: 'Sisipkan baris di bawah',
         deleteTableRow: 'Hapus baris',

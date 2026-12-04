@@ -77,7 +77,9 @@ export type ViewerCommand =
 	| 'toggle-home'
 	| 'export-pdf'
 	| 'reveal-file'
-	| 'find';
+	| 'find'
+	| 'fold-all'
+	| 'unfold-all';
 
 /**
  * The keystroke, as much of it as any branch reads.
@@ -328,6 +330,11 @@ function builtinCommandFor(e: KeyStroke, context: KeyContext): ViewerCommand | n
 	// keybinding fires — which is why focus is a condition here rather than a
 	// branch inside the command.
 	if (mod && key === 'f' && !context.editorHasFocus) return 'find';
+	// By key position, the US `-` and `=` keys, so the pair sits side by side on
+	// every layout. Zoom reads the typed character instead, so on a layout
+	// that moves `-` or `=` the two chords may land on different keys.
+	if (modAlt && code === 'Minus') return 'fold-all';
+	if (modAlt && code === 'Equal') return 'unfold-all';
 
 	return null;
 }
