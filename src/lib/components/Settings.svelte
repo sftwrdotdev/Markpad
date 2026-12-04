@@ -710,6 +710,15 @@
 	{:else if row.id === 'appearance-theme'}
 		<div class="setting-item">
 			<label for="appearance-theme">{t(row.labelKey, settings.language)}</label>
+			{#if theme.startsWith('vscode:')}
+				<button
+					class="delete-theme"
+					title={t('settings.deleteSelectedTheme', settings.language)}
+					aria-label={t('settings.deleteSelectedTheme', settings.language)}
+					onclick={() => deleteTheme(theme.replace('vscode:', ''))}>
+					<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>
+				</button>
+			{/if}
 			<div class="select-wrapper">
 				<select id="appearance-theme" value={theme} onchange={(e) => onSetTheme?.(resolveTheme(e.currentTarget.value))}>
 					<option value="system">{t('settings.themeFollowSystem', settings.language)}</option>
@@ -735,14 +744,6 @@
 					stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
 			</div>
 		</div>
-
-		{#if theme.startsWith('vscode:')}
-			<div class="setting-block">
-				<button class="reset-text-btn delete-theme" onclick={() => deleteTheme(theme.replace('vscode:', ''))}>
-					{t('settings.deleteSelectedTheme', settings.language)}
-				</button>
-			</div>
-		{/if}
 	{:else if row.id === 'theme-import'}
 		<div class="setting-block">
 			<div class="setting-block-row">
@@ -2065,11 +2066,26 @@
 		min-width: 0;
 	}
 
+	/* Deletes the imported theme the picker shows; only there while one is. */
 	.delete-theme {
-		align-self: flex-end;
-		color: var(--color-danger-fg);
-		font-size: 12px;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		width: 26px;
+		height: 26px;
 		padding: 0;
+		border: none;
+		border-radius: 4px;
+		margin-right: 6px;
+		flex-shrink: 0;
+		background: transparent;
+		color: var(--color-fg-muted);
+		cursor: pointer;
+	}
+
+	.delete-theme:hover {
+		background: var(--color-neutral-muted);
+		color: var(--color-danger-fg);
 	}
 
 	.toolbar-settings {
