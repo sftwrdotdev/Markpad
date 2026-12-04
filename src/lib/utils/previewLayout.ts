@@ -72,7 +72,7 @@ export function previewLayout(settings: PreviewLayoutSettings, view: PreviewView
 }
 
 export type ExportSettings = PreviewLayoutSettings &
-	PreviewAppearanceSettings & { previewNewlineBreaks: boolean; language: LanguageCode };
+	PreviewAppearanceSettings & { previewNewlineBreaks: boolean; previewTableZebra: boolean; language: LanguageCode };
 
 /**
  * What both export routes are handed. The width is the preview's own, so the
@@ -87,6 +87,7 @@ export function exportContextFrom(
 		contentWidth: getPreviewContentWidth(settings.previewMaxWidth, settings.previewFullWidth),
 		appearance: previewAppearanceFrom(settings),
 		newlineBreaks: settings.previewNewlineBreaks,
+		tableZebra: settings.previewTableZebra,
 		frontMatterTitle: t('frontMatter.properties', settings.language),
 	};
 }

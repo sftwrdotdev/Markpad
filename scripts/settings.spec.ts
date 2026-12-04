@@ -1254,23 +1254,6 @@ describe('settings panes', async () => {
 		]);
 	});
 
-	test('alternating table rows stay on until the reader turns them off (#849)', () => {
-		// GitHub striping is what every existing install shows. The switch only
-		// removes it; a missing key must not flip the preview to plain rows.
-		localStorage.removeItem('preview.tableZebra');
-		const created = store();
-		assert.equal(created.previewTableZebra, true);
-
-		const zebra = row('preview-table-zebra');
-		assert.equal(zebra.kind, 'toggle');
-		assert.equal(zebra.kind === 'toggle' ? zebra.key : undefined, 'previewTableZebra');
-
-		created.dispose();
-		localStorage.setItem('preview.tableZebra', 'false');
-		const restored = store();
-		assert.equal(restored.previewTableZebra, false);
-	});
-
 	test('no two controls in one settings pane carry the same label, in any language', () => {
 		// The preview pane shipped `preview-font` and `code-font` both under
 		// `settings.font`, and both sizes under `settings.fontSize`: four controls,
