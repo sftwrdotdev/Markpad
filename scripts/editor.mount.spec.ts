@@ -9,6 +9,7 @@ import { settings } from '../src/lib/stores/settings.svelte.js';
 import { updatedEditorOptions } from '../src/lib/utils/editorOptions.js';
 import { asRendererLine } from '../src/lib/utils/lineCoordinates.js';
 import { mountAfterLoad, mountEditor, type MountEditorDeps } from '../src/lib/utils/mountEditor.js';
+import { createDocumentOutline } from '../src/lib/utils/markdownCompletion.js';
 import { TOKEN_TYPES } from '../src/lib/utils/semanticTokens.js';
 
 /*
@@ -158,6 +159,7 @@ function mount({
 			activeTab: { editorViewState: null, anchorLine: asRendererLine(0), scrollPercentage: 0, ...tab } as Tab,
 		},
 		settings,
+		outline: createDocumentOutline(),
 		value: Array.from({ length: 100 }, (_, i) => `line ${i + 1}`).join('\n'),
 		language: 'markdown',
 		theme: () => 'light',

@@ -22,6 +22,8 @@
 	import { updatedEditorOptions } from '../utils/editorOptions.js';
 	import { monacoThemeName } from '../utils/editorTheme.js';
 	import { paragraphAround } from '../utils/focusParagraph.js';
+	import { createDocumentOutline } from '../utils/markdownCompletion.js';
+	import { editorHeadingStyles } from '../utils/editorHeadings.js';
 	import { EditorDocument } from '../utils/editorDocument.svelte.js';
 	import { bindScrollSync, EditorJumps, type RevealPlacement } from '../utils/editorJumps.js';
 	import { attachVimMode } from '../utils/vimAttach.js';
@@ -178,6 +180,7 @@
 			jumps,
 			tabs: tabManager,
 			settings,
+			outline,
 			value,
 			language,
 			theme: () => theme,
@@ -648,6 +651,60 @@
 	});
 
 
+	// Coloured headings (#171) and heading sizes in the editor. The heading
+	// lines come from the same Rust parse as sticky scroll and folding, so a
+	// `#` inside a code block is not a heading here either. The colour is a
+	// class reading the preview's `--md-h1`…`--md-h6`, which are only set while
+	// coloured headings are on; the size is Monaco's per-line font size and
+	// line height, which scroll sync reads back through `getTopForLineNumber`.
+	const outline = createDocumentOutline();
+	let headingDecorations: Monaco.editor.IEditorDecorationsCollection | null = null;
+	let editorFontChange = $state(0);
+
+	$effect(() => {
+		if (!editorReady || !editor) return;
+		const option = monaco.editor.EditorOption;
+		const listener = editor.onDidChangeConfiguration((e) => {
+			if (e.hasChanged(option.fontSize) || e.hasChanged(option.lineHeight)) editorFontChange++;
+		});
+		return () => listener.dispose();
+	});
+
+	$effect(() => {
+		if (!editorReady || !editor) return;
+		void value;
+		void editorFontChange;
+		const colored = settings.coloredHeadings;
+		const sized = settings.editorHeadingSizes;
+		const target = editor;
+		const model = target.getModel();
+		const decorations = (headingDecorations ??= target.createDecorationsCollection());
+		if (!model || model.getLanguageId() !== 'markdown' || (!colored && !sized)) {
+			decorations.clear();
+			return;
+		}
+		const option = monaco.editor.EditorOption;
+		const fontSize = target.getOption(option.fontSize);
+		const lineHeight = target.getOption(option.lineHeight);
+		const version = model.getVersionId();
+		void outline.headingAnchors(model).then((anchors) => {
+			// A newer edit or another tab has its own run of this effect coming.
+			if (target.getModel() !== model || model.getVersionId() !== version) return;
+			decorations.set(
+				editorHeadingStyles(anchors, { colored, sized, fontSize, lineHeight })
+					.filter((style) => style.line <= model.getLineCount())
+					.map((style) => ({
+						range: new monaco.Range(style.line, 1, style.line, model.getLineMaxColumn(style.line)),
+						options: {
+							inlineClassName: style.className ?? null,
+							fontSize: style.fontSize ?? null,
+							lineHeight: style.lineHeight ?? null,
+						},
+					})),
+			);
+		});
+	});
+
 	// The only place a theme CHANGE reaches Monaco. `setTheme` is global to the
 	// page rather than per-editor, so a second effect writing it from anywhere
 	// else is not a redundancy, it is a coin toss — see `monacoThemeName`.
@@ -880,6 +937,15 @@
 {/if}
 
 <style>
+	/* Coloured headings in the editor (#171). `.monaco-editor` outranks the
+	   single-class token colours (`.mtkN`) Monaco writes for the theme. */
+	:global(.monaco-editor .md-editor-h1) { color: var(--md-h1); }
+	:global(.monaco-editor .md-editor-h2) { color: var(--md-h2); }
+	:global(.monaco-editor .md-editor-h3) { color: var(--md-h3); }
+	:global(.monaco-editor .md-editor-h4) { color: var(--md-h4); }
+	:global(.monaco-editor .md-editor-h5) { color: var(--md-h5); }
+	:global(.monaco-editor .md-editor-h6) { color: var(--md-h6); }
+
 	:global(.focus-mode-dim) {
 		opacity: 0.35;
 	}

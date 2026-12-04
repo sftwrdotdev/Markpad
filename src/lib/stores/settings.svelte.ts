@@ -496,6 +496,8 @@ export class SettingsStore {
 	typewriterMode = $state(false);
 	/** Dims the editor outside the paragraph the cursor is in (#819). Independent of zen mode. */
 	focusMode = $state(false);
+	/** Draws headings in the editor larger by level, like the preview (#171). */
+	editorHeadingSizes = $state(false);
 	showToc = $state(false);
 	preZenState = $state<PreZenState | null>(null);
 	occurrencesHighlight = $state(false);
@@ -1035,6 +1037,7 @@ export function createSettingsPersistence(): PersistedSetting<SettingsStore>[] {
 		booleanSetting('editor.zenMode', (s) => s.zenMode, (s, v) => { s.zenMode = v; }),
 		booleanSetting('editor.typewriterMode', (s) => s.typewriterMode, (s, v) => { s.typewriterMode = v; }),
 		booleanSetting('editor.focusMode', (s) => s.focusMode, (s, v) => { s.focusMode = v; }),
+		booleanSetting('editor.headingSizes', (s) => s.editorHeadingSizes, (s, v) => { s.editorHeadingSizes = v; }),
 		booleanSetting('editor.occurrencesHighlight', (s) => s.occurrencesHighlight, (s, v) => { s.occurrencesHighlight = v; }),
 		booleanSetting('preview.occurrencesHighlight', (s) => s.previewOccurrences, (s, v) => { s.previewOccurrences = v; }),
 		booleanSetting('preview.annotations', (s) => s.previewAnnotations, (s, v) => { s.previewAnnotations = v; }),
