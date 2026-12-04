@@ -1,11 +1,11 @@
 import { isSafeCssColor } from './theme.js';
+import { MediaQuery } from 'svelte/reactivity';
+import { THEME_COLOR_SLOTS } from './themeColorSlots.js';
 
-/** What the Colors page decides. An empty colour follows the theme. */
+/** What the Theme page decides for the theme on screen. A colour it does not name follows the theme. */
 export interface ColorSettings {
-	selection: string;
-	quoteBackground: string;
-	quoteBorder: string;
-	codeLineNumber: string;
+	/** The changed colours of the current theme, by CSS variable. */
+	overrides: Readonly<Record<string, string>>;
 	coloredHeadings: boolean;
 	/** h1 to h6, in order. */
 	headings: readonly string[];
@@ -14,13 +14,7 @@ export interface ColorSettings {
 const HEADING_VARS = ['--md-h1', '--md-h2', '--md-h3', '--md-h4', '--md-h5', '--md-h6'] as const;
 
 /** Every variable this module may write, so one that no longer applies is removed. */
-export const COLOR_VARS = [
-	'--md-selection',
-	'--md-quote-bg',
-	'--md-quote-border',
-	'--md-code-line-number',
-	...HEADING_VARS,
-] as const;
+export const COLOR_VARS: readonly string[] = [...THEME_COLOR_SLOTS.map((slot) => slot.cssVar), ...HEADING_VARS];
 
 /**
  * The variables the settings ask for. A value that is empty or not a plain
@@ -32,10 +26,7 @@ export function colorVariables(colors: ColorSettings): Record<string, string> {
 	const set = (name: string, value: string) => {
 		if (isSafeCssColor(value)) vars[name] = value.trim();
 	};
-	set('--md-selection', colors.selection);
-	set('--md-quote-bg', colors.quoteBackground);
-	set('--md-quote-border', colors.quoteBorder);
-	set('--md-code-line-number', colors.codeLineNumber);
+	for (const slot of THEME_COLOR_SLOTS) set(slot.cssVar, colors.overrides[slot.cssVar] ?? '');
 	if (colors.coloredHeadings) HEADING_VARS.forEach((name, i) => set(name, colors.headings[i] ?? ''));
 	return vars;
 }
@@ -59,4 +50,13 @@ export function followColors(getColors: () => ColorSettings, root: HTMLElement =
 	$effect(() => {
 		applyColorVariables(root, getColors());
 	});
+}
+
+/**
+ * Whether the desktop is dark, kept current, for `themeColorKey`. A window
+ * without `matchMedia` (a test DOM) reads as light.
+ */
+export function systemDarkQuery(): { readonly current: boolean } {
+	if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return { current: false };
+	return new MediaQuery('(prefers-color-scheme: dark)');
 }

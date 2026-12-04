@@ -10,7 +10,6 @@ export default {
         editorSettings: 'Setări Editor',
         previewSettings: 'Setări Previzualizare',
         appearanceSettings: 'Setări Aspect',
-        colorsSettings: 'Setări de culori',
         resetColors: 'Resetează culorile',
         colorFollowTheme: 'Urmează tema',
         previewSelectionColor: 'Culoarea selecției în previzualizare',

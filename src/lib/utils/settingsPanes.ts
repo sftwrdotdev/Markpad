@@ -13,6 +13,7 @@ import {
 import { OPEN_FILE_MODE_OPTIONS } from './openFileMode.js';
 import { OPEN_FILE_TARGET_OPTIONS } from './openFileTarget.js';
 import type { TranslationKey } from './i18n.js';
+import { THEME_COLOR_SLOTS, currentThemeColorKey, type ThemeColorGroup, type ThemeColorSlot } from './themeColorSlots.js';
 import {
 	DEFAULT_PREVIEW_MAX_WIDTH,
 	MAX_PREVIEW_MAX_WIDTH,
@@ -31,10 +32,6 @@ type BooleanKey = { [K in keyof SettingsStore]: SettingsStore[K] extends boolean
 type NumberKey = 'editorFontSize' | 'editorMaxWidth' | 'previewFontSize' | 'codeFontSize';
 type FontKey = 'editorFont' | 'previewFont' | 'codeFont';
 export type ColorKey =
-	| 'previewSelectionColor'
-	| 'previewQuoteBackground'
-	| 'previewQuoteBorder'
-	| 'codeLineNumberColor'
 	| 'headingColor1'
 	| 'headingColor2'
 	| 'headingColor3'
@@ -69,11 +66,39 @@ export type ToggleRow = RowBase & {
 	checked?: (s: SettingsStore) => boolean;
 	toggle?: (s: SettingsStore) => void;
 };
-/** A native colour picker plus a button that clears it. The empty string means "follow the theme". */
+/** A colour of the coloured-headings palette: always set, its default is the palette's. */
 export type ColorRow = RowBase & { kind: 'color'; key: ColorKey };
+/** One of the theme's colours (see `THEME_COLOR_SLOTS`): shows the theme's value until it is changed. */
+export type ThemeColorRow = RowBase & { kind: 'themeColor'; slot: ThemeColorSlot };
+/** A heading between groups of rows. Not a setting: search skips it. */
+export type SubheadingRow = RowBase & { kind: 'subheading' };
 export type CustomRow = RowBase & { kind: 'custom' };
 
-export type SettingsRow = FontRow | NumberRow | PreviewWidthRow | SelectRow | ToggleRow | ColorRow | CustomRow;
+export type SettingsRow = FontRow | NumberRow | PreviewWidthRow | SelectRow | ToggleRow | ColorRow | ThemeColorRow | SubheadingRow | CustomRow;
+
+const THEME_GROUP_LABELS: Record<ThemeColorGroup, TranslationKey> = {
+	window: 'settings.themeGroupWindow',
+	status: 'settings.themeGroupStatus',
+	previewText: 'settings.themeGroupPreviewText',
+	previewBlocks: 'settings.themeGroupPreviewBlocks',
+	code: 'settings.themeGroupCode',
+};
+
+function themeColorRows(group: ThemeColorGroup, inactive?: (s: SettingsStore) => boolean): SettingsRow[] {
+	return THEME_COLOR_SLOTS.filter((slot) => slot.group === group).map(
+		(slot): ThemeColorRow => ({
+			kind: 'themeColor',
+			id: `theme-color${slot.cssVar.slice(1)}`,
+			labelKey: slot.labelKey,
+			slot,
+			...(inactive && slot.cssVar === '--md-code-line-number' ? { inactive } : {}),
+		}),
+	);
+}
+
+function themeGroup(group: ThemeColorGroup, extra: SettingsRow[] = []): SettingsRow[] {
+	return [{ kind: 'subheading', id: `theme-group-${group}`, labelKey: THEME_GROUP_LABELS[group] }, ...extra, ...themeColorRows(group, (s) => !s.codeLineNumbers)];
+}
 
 export type SettingsPane = {
 	rows: readonly SettingsRow[];
@@ -235,15 +260,16 @@ export const SETTINGS_PANES: Record<'editor' | 'preview' | 'appearance' | 'color
 		],
 	},
 	colors: {
-		reset: (s) => s.resetColors(),
+		reset: (s) => s.resetColors(currentThemeColorKey(s.theme)),
 		rows: [
 			{ kind: 'custom', id: 'appearance-theme', labelKey: 'settings.theme' },
 			{ kind: 'custom', id: 'theme-import', labelKey: 'settings.importVSCodeTheme' },
-			{ kind: 'color', id: 'colors-selection', labelKey: 'settings.previewSelectionColor', key: 'previewSelectionColor' },
-			{ kind: 'color', id: 'colors-quote-background', labelKey: 'settings.previewQuoteBackground', key: 'previewQuoteBackground' },
-			{ kind: 'color', id: 'colors-quote-border', labelKey: 'settings.previewQuoteBorder', key: 'previewQuoteBorder' },
-			{ kind: 'toggle', id: 'colors-code-line-numbers', labelKey: 'settings.codeLineNumbers', key: 'codeLineNumbers' },
-			{ kind: 'color', id: 'colors-code-line-number', labelKey: 'settings.codeLineNumberColor', key: 'codeLineNumberColor', inactive: (s) => !s.codeLineNumbers },
+			...themeGroup('window'),
+			...themeGroup('status'),
+			...themeGroup('previewText'),
+			...themeGroup('previewBlocks', [{ kind: 'toggle', id: 'colors-code-line-numbers', labelKey: 'settings.codeLineNumbers', key: 'codeLineNumbers' }]),
+			...themeGroup('code'),
+			{ kind: 'subheading', id: 'theme-group-headings', labelKey: 'settings.themeGroupHeadings' },
 			{ kind: 'toggle', id: 'colors-colored-headings', labelKey: 'settings.coloredHeadings', hintKey: 'settings.coloredHeadingsHint', key: 'coloredHeadings' },
 			...([1, 2, 3, 4, 5, 6] as const).map(
 				(level): ColorRow => ({

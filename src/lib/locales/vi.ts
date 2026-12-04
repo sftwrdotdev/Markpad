@@ -10,7 +10,6 @@ export default {
         editorSettings: 'Cài đặt trình chỉnh sửa',
         previewSettings: 'Cài đặt xem trước',
         appearanceSettings: 'Cài đặt giao diện',
-        colorsSettings: 'Cài đặt màu sắc',
         resetColors: 'Đặt lại màu sắc',
         colorFollowTheme: 'Theo giao diện',
         previewSelectionColor: 'Màu vùng chọn trong bản xem trước',

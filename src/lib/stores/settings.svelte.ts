@@ -38,6 +38,7 @@ import {
 	normalizePreviewMaxWidth,
 } from '../utils/previewWidth.js';
 import { getSupportedLanguages, type LanguageCode, type TranslationKey } from '../utils/i18n.js';
+import { normalizeThemeColorOverrides, withThemeColor, type ThemeColorOverrides } from '../utils/themeColorSlots.js';
 
 export type OSType = 'macos' | 'windows' | 'linux' | 'unknown';
 
@@ -507,13 +508,13 @@ export class SettingsStore {
 	previewTableScroll = $state(true);
 	/** A newline inside a paragraph renders as a line break. Off, it is a space, as CommonMark says (#967). */
 	previewNewlineBreaks = $state(true);
-	/** The preview's colour overrides. An empty string follows the theme. */
-	previewSelectionColor = $state('');
-	previewQuoteBackground = $state('');
-	previewQuoteBorder = $state('');
+	/**
+	 * The Theme page's colour changes, per theme (see `themeColorKey`), then
+	 * per CSS variable. A colour a theme's record does not name follows the theme.
+	 */
+	themeColorOverrides = $state<ThemeColorOverrides>({});
 	/** A gutter of line numbers beside the preview's code blocks (#1128). */
 	codeLineNumbers = $state(false);
-	codeLineNumberColor = $state('');
 	/** Preview headings take `headingColor1`..`headingColor6` instead of the theme's colour (#171). */
 	coloredHeadings = $state(false);
 	headingColor1 = $state<string>(DEFAULT_HEADING_COLORS[0]);
@@ -913,12 +914,17 @@ export class SettingsStore {
 		this.editorFontSize = EDITOR_FONT_SIZE_RANGE.default;
 	}
 
-	resetColors() {
-		this.previewSelectionColor = '';
-		this.previewQuoteBackground = '';
-		this.previewQuoteBorder = '';
+	/** Changes one colour of `theme`; an empty value follows the theme again. */
+	setThemeColor(theme: string, cssVar: string, value: string) {
+		this.themeColorOverrides = withThemeColor(this.themeColorOverrides, theme, cssVar, value);
+	}
+
+	/** Resets the Theme page: the colour changes of `theme` (other themes keep theirs) and the page's toggles. */
+	resetColors(theme: string) {
+		const next = { ...this.themeColorOverrides };
+		delete next[theme];
+		this.themeColorOverrides = next;
 		this.codeLineNumbers = false;
-		this.codeLineNumberColor = '';
 		this.coloredHeadings = false;
 		this.headingColor1 = DEFAULT_HEADING_COLORS[0];
 		this.headingColor2 = DEFAULT_HEADING_COLORS[1];
@@ -1008,11 +1014,19 @@ export function createSettingsPersistence(): PersistedSetting<SettingsStore>[] {
 		booleanSetting('preview.tableBreakout', (s) => s.previewTableBreakout, (s, v) => { s.previewTableBreakout = v; }),
 		booleanSetting('preview.tableScroll', (s) => s.previewTableScroll, (s, v) => { s.previewTableScroll = v; }),
 		booleanSetting('preview.newlineBreaks', (s) => s.previewNewlineBreaks, (s, v) => { s.previewNewlineBreaks = v; }),
-		stringSetting('colors.previewSelection', (s) => s.previewSelectionColor, (s, v) => { s.previewSelectionColor = v; }),
-		stringSetting('colors.previewQuoteBackground', (s) => s.previewQuoteBackground, (s, v) => { s.previewQuoteBackground = v; }),
-		stringSetting('colors.previewQuoteBorder', (s) => s.previewQuoteBorder, (s, v) => { s.previewQuoteBorder = v; }),
+		{
+			key: 'colors.overrides',
+			read: (s) => JSON.stringify(s.themeColorOverrides),
+			load: (s, raw) => {
+				if (raw === null) return;
+				try {
+					s.themeColorOverrides = normalizeThemeColorOverrides(JSON.parse(raw));
+				} catch {
+					s.themeColorOverrides = {};
+				}
+			},
+		},
 		booleanSetting('colors.codeLineNumbers', (s) => s.codeLineNumbers, (s, v) => { s.codeLineNumbers = v; }),
-		stringSetting('colors.codeLineNumber', (s) => s.codeLineNumberColor, (s, v) => { s.codeLineNumberColor = v; }),
 		booleanSetting('colors.coloredHeadings', (s) => s.coloredHeadings, (s, v) => { s.coloredHeadings = v; }),
 		stringSetting('colors.heading1', (s) => s.headingColor1, (s, v) => { s.headingColor1 = v; }),
 		stringSetting('colors.heading2', (s) => s.headingColor2, (s, v) => { s.headingColor2 = v; }),

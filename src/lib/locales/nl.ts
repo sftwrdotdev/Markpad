@@ -10,7 +10,6 @@ export default {
         editorSettings: 'Editorinstellingen',
         previewSettings: 'Voorbeeldinstellingen',
         appearanceSettings: 'Uiterlijk instellingen',
-        colorsSettings: 'Kleurinstellingen',
         resetColors: 'Kleuren herstellen',
         colorFollowTheme: 'Thema volgen',
         previewSelectionColor: 'Selectiekleur in voorbeeld',

@@ -423,7 +423,8 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 	});
 
 	import { followTheme } from './utils/themeEffect.svelte.js';
-	import { followColors } from './utils/colorsEffect.svelte.js';
+	import { followColors, systemDarkQuery } from './utils/colorsEffect.svelte.js';
+	import { themeColorKey } from './utils/themeColorSlots.js';
 
 	onMount(() => {
 		// Clear the forced background color from app.html
@@ -456,11 +457,9 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 		},
 	});
 
+	const prefersDarkColors = systemDarkQuery();
 	followColors(() => ({
-		selection: settings.previewSelectionColor,
-		quoteBackground: settings.previewQuoteBackground,
-		quoteBorder: settings.previewQuoteBorder,
-		codeLineNumber: settings.codeLineNumberColor,
+		overrides: settings.themeColorOverrides[themeColorKey(settings.theme, prefersDarkColors.current)] ?? {},
 		coloredHeadings: settings.coloredHeadings,
 		headings: [settings.headingColor1, settings.headingColor2, settings.headingColor3, settings.headingColor4, settings.headingColor5, settings.headingColor6],
 	}));

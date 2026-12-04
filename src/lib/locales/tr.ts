@@ -10,7 +10,6 @@ export default {
         editorSettings: 'Editör Ayarları',
         previewSettings: 'Önizleme Ayarları',
         appearanceSettings: 'Görünüm Ayarları',
-        colorsSettings: 'Renk ayarları',
         resetColors: 'Renkleri sıfırla',
         colorFollowTheme: 'Temayı izle',
         previewSelectionColor: 'Önizlemede seçim rengi',

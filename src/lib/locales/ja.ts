@@ -10,7 +10,6 @@ export default {
         editorSettings: 'エディタ設定',
         previewSettings: 'プレビュー設定',
         appearanceSettings: '外観設定',
-        colorsSettings: 'カラー設定',
         resetColors: 'カラーをリセット',
         colorFollowTheme: 'テーマに従う',
         previewSelectionColor: 'プレビューの選択色',

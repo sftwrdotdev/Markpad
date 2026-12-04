@@ -3,6 +3,7 @@ import { flushSync } from 'svelte';
 import { afterEach, describe, onTestFinished, test, vi } from 'vitest';
 
 import { COLOR_VARS, followColors, type ColorSettings } from '../src/lib/utils/colorsEffect.svelte.js';
+import { THEME_COLOR_SLOTS, normalizeThemeColorOverrides, themeColorKey, withThemeColor } from '../src/lib/utils/themeColorSlots.js';
 import { patchHost } from '../src/lib/utils/previewPatch.js';
 import { renderRichContent } from '../src/lib/utils/richContent.js';
 import { clearVscodeTheme, parseAndApplyVscodeTheme } from '../src/lib/utils/theme.js';
@@ -57,10 +58,7 @@ describe('imported VS Code theme', () => {
 describe('colour settings effect', () => {
 	function harness(initial: Partial<ColorSettings> = {}) {
 		const state = runeProps<ColorSettings>({
-			selection: '',
-			quoteBackground: '',
-			quoteBorder: '',
-			codeLineNumber: '',
+			overrides: {},
 			coloredHeadings: false,
 			headings: ['#E36C0A', '#D99A00', '#9AA11A', '#6FB07A', '#4FA3A5', '#C16A92'],
 			...initial,
@@ -71,32 +69,28 @@ describe('colour settings effect', () => {
 		return state;
 	}
 
-	test('writes an override onto the root and removes it again when it is cleared', () => {
+	test('writes a changed colour onto the root and removes it again when it is cleared', () => {
 		const state = harness();
 		assert.equal(rootStyle().getPropertyValue('--md-selection'), '');
 
-		state.selection = '#336699';
-		state.quoteBackground = '#eeeeee';
-		state.quoteBorder = '#aa0000';
-		state.codeLineNumber = '#777777';
+		state.overrides = { '--md-selection': '#336699', '--md-quote-bg': '#eeeeee', '--color-canvas-default': '#101820' };
 		flushSync();
 		assert.equal(rootStyle().getPropertyValue('--md-selection'), '#336699');
 		assert.equal(rootStyle().getPropertyValue('--md-quote-bg'), '#eeeeee');
-		assert.equal(rootStyle().getPropertyValue('--md-quote-border'), '#aa0000');
-		assert.equal(rootStyle().getPropertyValue('--md-code-line-number'), '#777777');
+		assert.equal(rootStyle().getPropertyValue('--color-canvas-default'), '#101820');
 
-		state.selection = '';
-		state.quoteBackground = '';
+		state.overrides = { '--md-quote-bg': '#eeeeee' };
 		flushSync();
 		assert.equal(rootStyle().getPropertyValue('--md-selection'), '');
-		assert.equal(rootStyle().getPropertyValue('--md-quote-bg'), '');
-		assert.equal(rootStyle().getPropertyValue('--md-quote-border'), '#aa0000');
+		assert.equal(rootStyle().getPropertyValue('--color-canvas-default'), '');
+		assert.equal(rootStyle().getPropertyValue('--md-quote-bg'), '#eeeeee');
 	});
 
-	test('does not write a value that is not a plain colour', () => {
-		harness({ selection: 'red; } body { display: none', quoteBorder: 'url(https://example.com/x)' });
+	test('does not write a value that is not a plain colour, or a variable the page does not list', () => {
+		harness({ overrides: { '--md-selection': 'red; } body { display: none', '--md-quote-border': 'url(https://example.com/x)', '--color-whitespace': '#ff0000' } });
 		assert.equal(rootStyle().getPropertyValue('--md-selection'), '');
 		assert.equal(rootStyle().getPropertyValue('--md-quote-border'), '');
+		assert.equal(rootStyle().getPropertyValue('--color-whitespace'), '');
 	});
 
 	// #171: with the toggle off the headings keep the theme's colour.
@@ -119,12 +113,53 @@ describe('colour settings effect', () => {
 		for (let level = 1; level <= 6; level++) assert.equal(rootStyle().getPropertyValue(`--md-h${level}`), '');
 	});
 
-	test('an override outranks the imported theme', async () => {
+	test('a changed colour outranks the imported theme', async () => {
 		// The theme's own rule is a stylesheet rule on `:root[data-theme="vscode"]`;
-		// the override is an inline declaration on the same element.
+		// the change is an inline declaration on the same element.
 		await parseAndApplyVscodeTheme(JSON.stringify({ type: 'dark', colors: { 'editor.selectionBackground': '#ff000055' } }), 'Test');
-		harness({ selection: '#00ff00' });
+		harness({ overrides: { '--md-selection': '#00ff00' } });
 		assert.equal(rootStyle().getPropertyValue('--md-selection'), '#00ff00');
+	});
+});
+
+describe('the theme colours the page lists', () => {
+	test('each is a variable the imported theme writes, and something in the app draws with it', async () => {
+		const rule = await (async () => {
+			await parseAndApplyVscodeTheme(JSON.stringify({ type: 'dark', colors: {}, tokenColors: [{ scope: ['markup.heading', 'markup.bold', 'markup.italic', 'markup.inline.raw', 'markup.underline.link', 'markup.strikethrough', 'markup.quote'], settings: { foreground: '#123456' } }] }), 'Test');
+			return document.getElementById('vscode-theme-style')!.textContent!;
+		})();
+		const components = import.meta.glob('../src/**/*.svelte', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
+		const drawn = [readSource('src/styles.css'), ...Object.values(components)].join('\n');
+		for (const slot of THEME_COLOR_SLOTS) {
+			const optional = ['--md-selection', '--md-quote-bg', '--md-quote-border', '--md-code-line-number'].includes(slot.cssVar);
+			if (!optional) assert.ok(rule.includes(`${slot.cssVar}:`), `${slot.cssVar} is written by the theme import`);
+			assert.ok(drawn.includes(`var(${slot.cssVar}`), `${slot.cssVar} is drawn with`);
+		}
+	});
+
+	test('changes are kept per theme, and the desktop appearance picks the system theme', () => {
+		assert.equal(themeColorKey('system', true), 'dark');
+		assert.equal(themeColorKey('system', false), 'light');
+		assert.equal(themeColorKey('vscode:Nord', true), 'vscode:Nord');
+
+		let overrides = withThemeColor({}, 'dark', '--color-fg-default', '#eeeeee');
+		overrides = withThemeColor(overrides, 'vscode:Nord', '--md-link', '#88c0d0');
+		assert.deepEqual(overrides, { dark: { '--color-fg-default': '#eeeeee' }, 'vscode:Nord': { '--md-link': '#88c0d0' } });
+		overrides = withThemeColor(overrides, 'dark', '--color-fg-default', '');
+		assert.deepEqual(overrides, { 'vscode:Nord': { '--md-link': '#88c0d0' } }, 'a theme with no changes left is dropped');
+	});
+
+	test('stored changes keep only known variables with plain colours', () => {
+		assert.deepEqual(
+			normalizeThemeColorOverrides({
+				dark: { '--color-fg-default': ' #eeeeee ', '--color-whitespace': '#ff0000', '--md-link': 'red; }' },
+				light: 'nope',
+				'vscode:A': { '--md-link': 42 },
+			}),
+			{ dark: { '--color-fg-default': '#eeeeee' } },
+		);
+		assert.deepEqual(normalizeThemeColorOverrides(null), {});
+		assert.deepEqual(normalizeThemeColorOverrides([]), {});
 	});
 });
 
@@ -291,7 +326,7 @@ describe('a colour that follows the theme', () => {
 	});
 });
 
-describe('Colors settings page', async () => {
+describe('Theme settings page', async () => {
 	const { mount, unmount, tick } = await import('svelte');
 	const { default: Settings } = await import('../src/lib/components/Settings.svelte');
 	const { settings } = await import('../src/lib/stores/settings.svelte.js');
@@ -311,7 +346,7 @@ describe('Colors settings page', async () => {
 		onTestFinished(() => {
 			unmount(app);
 			target.remove();
-			settings.resetColors();
+			settings.resetColors(themeColorKey(settings.theme, false));
 			settings.setLanguage(previousLanguage);
 			Element.prototype.scrollIntoView = previousScroll;
 			(window as any).__TAURI_INTERNALS__ = previousBridge;
@@ -325,7 +360,10 @@ describe('Colors settings page', async () => {
 		[...target.querySelectorAll<HTMLButtonElement>('.nav-item')].find((button) => button.textContent!.trim() === 'Theme')!.click();
 		flushSync();
 		const rows = [...target.querySelectorAll<HTMLElement>('.settings-panel [data-search-target]')].map((row) => row.dataset.searchTarget);
-		assert.deepEqual(rows.slice(0, 3), ['appearance-theme', 'theme-import', 'colors-selection']);
+		assert.deepEqual(rows.slice(0, 3), ['appearance-theme', 'theme-import', 'theme-group-window']);
+		// Every colour the theme sets has a row.
+		for (const slot of THEME_COLOR_SLOTS) assert.ok(target.querySelector(`#theme-color${slot.cssVar.slice(1)}`), slot.cssVar);
+		assert.ok(target.querySelector('h3.settings-subheading'));
 
 		const search = target.querySelector<HTMLInputElement>('input[aria-label="Search settings"]')!;
 		search.value = 'blockquote background';
@@ -337,38 +375,45 @@ describe('Colors settings page', async () => {
 		await tick();
 		flushSync();
 
-		const picker = target.querySelector<HTMLInputElement>('#colors-quote-background')!;
+		const theme = themeColorKey(settings.theme, false);
+		const changed = () => settings.themeColorOverrides[theme]?.['--md-quote-bg'];
+		const picker = target.querySelector<HTMLInputElement>('#theme-color-md-quote-bg')!;
+		const control = picker.closest<HTMLElement>('.color-control')!;
+		const resetButton = control.querySelector<HTMLButtonElement>('button.color-reset')!;
+		assert.equal(resetButton.classList.contains('hidden'), true, 'no reset while it follows the theme');
 		picker.value = '#112233';
 		picker.dispatchEvent(new Event('input', { bubbles: true }));
 		flushSync();
-		assert.equal(settings.previewQuoteBackground, '#112233');
-
-		const follow = picker.parentElement!.querySelector<HTMLButtonElement>('button')!;
-		assert.equal(follow.textContent!.trim(), 'Follow theme');
-		follow.click();
+		assert.equal(changed(), '#112233');
+		assert.equal(resetButton.classList.contains('hidden'), false);
+		assert.equal(resetButton.title, 'Follow theme');
+		resetButton.click();
 		flushSync();
-		assert.equal(settings.previewQuoteBackground, '');
+		assert.equal(changed(), undefined);
 
 		// The hex field beside the picker takes a typed colour, with or without `#`.
-		const hex = picker.parentElement!.querySelector<HTMLInputElement>('input.color-hex')!;
+		const hex = control.querySelector<HTMLInputElement>('input.color-hex')!;
 		const typeHex = (text: string) => {
 			hex.value = text;
 			hex.dispatchEvent(new Event('change', { bubbles: true }));
 			flushSync();
 		};
 		typeHex('3A4b5C');
-		assert.equal(settings.previewQuoteBackground, '#3a4b5c');
+		assert.equal(changed(), '#3a4b5c');
 		assert.equal(picker.value, '#3a4b5c');
 		assert.equal(hex.classList.contains('following'), false);
 		// Not a colour: the field goes back to what it showed, and nothing is saved.
 		typeHex('#12345');
-		assert.equal(settings.previewQuoteBackground, '#3a4b5c');
+		assert.equal(changed(), '#3a4b5c');
 		assert.equal(hex.value, '#3a4b5c');
 		// Emptied: the colour follows the theme again.
 		typeHex('');
-		assert.equal(settings.previewQuoteBackground, '');
+		assert.equal(changed(), undefined);
 		assert.equal(hex.classList.contains('following'), true);
 
+		// A change belongs to the theme it was made in.
+		typeHex('#445566');
+		settings.setThemeColor('vscode:Other', '--md-link', '#010101');
 		settings.coloredHeadings = true;
 		settings.headingColor3 = '#abcdef';
 		const reset = [...target.querySelectorAll<HTMLButtonElement>('.reset-text-btn')].find((button) => button.textContent?.trim() === 'Reset colors')!;
@@ -377,5 +422,8 @@ describe('Colors settings page', async () => {
 		flushSync();
 		assert.equal(settings.coloredHeadings, false);
 		assert.equal(settings.headingColor3, '#9AA11A');
+		assert.equal(changed(), undefined);
+		assert.equal(settings.themeColorOverrides['vscode:Other']?.['--md-link'], '#010101', 'other themes keep their changes');
+		settings.setThemeColor('vscode:Other', '--md-link', '');
 	});
 });

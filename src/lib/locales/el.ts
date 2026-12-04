@@ -10,7 +10,6 @@ export default {
         editorSettings: 'Ρυθμίσεις Επεξεργαστή',
         previewSettings: 'Ρυθμίσεις Προεπισκόπησης',
         appearanceSettings: 'Ρυθμίσεις Εμφάνισης',
-        colorsSettings: 'Ρυθμίσεις χρωμάτων',
         resetColors: 'Επαναφορά χρωμάτων',
         colorFollowTheme: 'Ακολουθεί το θέμα',
         previewSelectionColor: 'Χρώμα επιλογής στην προεπισκόπηση',

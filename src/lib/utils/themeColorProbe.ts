@@ -1,23 +1,3 @@
-import type { ColorKey } from './settingsPanes.js';
-
-/**
- * What each colour setting shows while it follows the theme: the same
- * `var()` chain the stylesheet uses with the setting's own variable left
- * unset, so the swatch is the colour the preview is drawing right now.
- */
-export const FOLLOWED_COLOR_EXPR: Readonly<Record<ColorKey, string>> = {
-	previewSelectionColor: 'var(--md-selection, rgba(78, 179, 226, 0.2))',
-	previewQuoteBackground: 'var(--md-quote-bg, transparent)',
-	previewQuoteBorder: 'var(--md-quote-border, var(--color-border-default))',
-	codeLineNumberColor: 'var(--md-code-line-number, var(--color-fg-muted))',
-	headingColor1: 'var(--md-heading, var(--color-fg-default))',
-	headingColor2: 'var(--md-heading, var(--color-fg-default))',
-	headingColor3: 'var(--md-heading, var(--color-fg-default))',
-	headingColor4: 'var(--md-heading, var(--color-fg-default))',
-	headingColor5: 'var(--md-heading, var(--color-fg-default))',
-	headingColor6: 'var(--md-heading, var(--color-fg-muted))',
-};
-
 const hex2 = (n: number) => Math.round(Math.min(255, Math.max(0, n))).toString(16).padStart(2, '0');
 
 /**
