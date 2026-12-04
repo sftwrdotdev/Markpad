@@ -214,6 +214,11 @@ export function buildMenuModel(state: MenuState): MenuNode[] {
 				viewer(t('menu.previewNarrower', lang), 'preview-width-narrower'),
 				viewer(t('menu.previewWider', lang), 'preview-width-wider'),
 				separator,
+				// WKWebView never offers ⌘⌥- and ⌘⌥= to the page, so on macOS these
+				// chords work only as the menu's accelerators.
+				viewer(t('menu.foldAll', lang), 'fold-all', 'view-fold-all'),
+				viewer(t('menu.unfoldAll', lang), 'unfold-all', 'view-unfold-all'),
+				separator,
 				viewer(t('menu.zoomIn', lang), 'zoom-in', 'view-zoom-in'),
 				viewer(t('menu.zoomOut', lang), 'zoom-out', 'view-zoom-out'),
 				viewer(t('menu.resetZoom', lang), 'zoom-reset', 'view-zoom-reset'),
