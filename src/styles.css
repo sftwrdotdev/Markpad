@@ -752,7 +752,9 @@ body {
 	border-top: 1px solid var(--color-border-muted);
 }
 
-.markdown-body table tr:nth-child(2n) {
+/* `table-plain` is Preview → Alternating Table Rows off (#849), on the live
+   preview and on both exports. */
+.markdown-body:not(.table-plain) table tr:nth-child(2n) {
 	background-color: var(--color-canvas-subtle);
 }
 

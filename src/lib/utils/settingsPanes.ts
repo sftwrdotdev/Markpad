@@ -150,6 +150,7 @@ export const SETTINGS_PANES: Record<'editor' | 'preview' | 'appearance' | 'files
 			{ kind: 'toggle', id: 'preview-annotations', labelKey: 'settings.previewAnnotations', key: 'previewAnnotations' },
 			{ kind: 'toggle', id: 'preview-table-breakout', labelKey: 'settings.previewTableBreakout', hintKey: 'settings.previewTableBreakoutHint', key: 'previewTableBreakout' },
 			{ kind: 'toggle', id: 'preview-table-scroll', labelKey: 'settings.previewTableScroll', hintKey: 'settings.previewTableScrollHint', key: 'previewTableScroll' },
+			{ kind: 'toggle', id: 'preview-table-zebra', labelKey: 'settings.previewTableZebra', hintKey: 'settings.previewTableZebraHint', key: 'previewTableZebra' },
 			{ kind: 'toggle', id: 'preview-newline-breaks', labelKey: 'settings.previewNewlineBreaks', hintKey: 'settings.previewNewlineBreaksHint', key: 'previewNewlineBreaks' },
 		],
 	},

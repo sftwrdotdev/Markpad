@@ -1673,6 +1673,32 @@ describe('inline content in headings', () => {
 	});
 });
 
+describe('alternating table rows (#849)', () => {
+	afterEach(() => {
+		document.head.innerHTML = '';
+		document.body.innerHTML = '';
+	});
+
+	function rowBackgrounds(plain: boolean): string[] {
+		const style = document.createElement('style');
+		style.textContent = readSource('src/styles.css');
+		document.head.append(style);
+		const body = document.createElement('article');
+		body.className = plain ? 'markdown-body table-plain' : 'markdown-body';
+		body.innerHTML = '<table><tr><td>one</td></tr><tr><td>two</td></tr></table>';
+		document.body.append(body);
+		return [...body.querySelectorAll('tr')].map((row) => getComputedStyle(row).backgroundColor);
+	}
+
+	test('even rows are striped until Alternating Table Rows is off', () => {
+		const [odd, even] = rowBackgrounds(false);
+		assert.notEqual(even, odd);
+		const [plainOdd, plainEven] = rowBackgrounds(true);
+		assert.equal(plainEven, plainOdd);
+		assert.equal(plainOdd, odd);
+	});
+});
+
 /**
  * Dragging a column border trades width between the two columns beside it
  * (#1036). jsdom has no layout, so the table is modelled: each column's cells
