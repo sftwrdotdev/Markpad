@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
-import { DEFAULT_EDITOR_TOOLBAR_ORDER, getEditorToolbarAdjacentMove, getEditorToolbarReorderMove, getEditorToolbarTools, getVisibleEditorToolbarTools, INLINE_WRAP_TOOL_IDS, inlineWrapEdit, inlineWrapSelectionAfter, type InlineWrapToolId, LINE_MARKER_TOOL_IDS, type LineMarkerToolId, normalizeEditorToolbarHidden, normalizeEditorToolbarOrder, CALLOUT_TYPES, toggleCallout, toggleInlineWrap, toggleLineMarker } from '../src/lib/utils/editorToolbar.js';
+import { DEFAULT_EDITOR_TOOLBAR_ORDER, getEditorToolbarAdjacentMove, getEditorToolbarReorderMove, getEditorToolbarTools, getVisibleEditorToolbarTools, INLINE_WRAP_TOOL_IDS, inlineWrapEdit, inlineWrapSelectionAfter, type InlineWrapToolId, LINE_MARKER_TOOL_IDS, type LineMarkerToolId, normalizeEditorToolbarHidden, normalizeEditorToolbarOrder, CALLOUT_TYPES, calloutLineRange, toggleCallout, toggleInlineWrap, toggleLineMarker } from '../src/lib/utils/editorToolbar.js';
 import { DEFAULT_TITLEBAR_TOOLBAR_ORDER, getConfiguredTitlebarToolbarIds, getTitlebarToolbarActions, getTitlebarToolbarAdjacentMove, getTitlebarToolbarReorderMove, normalizeTitlebarToolbarHidden, normalizeTitlebarToolbarOrder, normalizeTitlebarToolbarPlacement, viewModeOf, visibleTitlebarActionIds } from '../src/lib/utils/titlebarToolbar.js';
 
 describe('editor toolbar', () => {
@@ -807,5 +807,35 @@ describe('title bar toolbar', () => {
 			const alwaysThere = contexts.every((ids) => ids.includes(action.id));
 			assert.equal(!action.hintKey, alwaysThere, action.id);
 		}
+	});
+});
+
+describe('the lines the callout button acts on', () => {
+	const doc = ['# Heading', '', '> [!warning] Careful', '> first', '> second', '', '> plain quote', '> more', 'after'];
+	const lineAt = (line: number) => doc[line - 1] ?? null;
+	const run = (start: number, end: number, type?: string) => {
+		const [from, to] = calloutLineRange(lineAt, start, end);
+		return [...doc.slice(0, from - 1), ...toggleCallout(doc.slice(from - 1, to), type), ...doc.slice(to)];
+	};
+
+	test('a caret on a body line takes in the whole callout', () => {
+		assert.deepEqual(calloutLineRange(lineAt, 4, 4), [3, 5]);
+		assert.deepEqual(calloutLineRange(lineAt, 3, 3), [3, 5], 'from its head too');
+	});
+
+	test('picking another type there changes the type instead of nesting a callout', () => {
+		assert.deepEqual(run(5, 5, 'tip'), ['# Heading', '', '> [!tip] Careful', '> first', '> second', '', '> plain quote', '> more', 'after']);
+	});
+
+	test('picking the same type there removes the callout', () => {
+		assert.deepEqual(run(4, 4, 'warning'), ['# Heading', '', 'Careful', 'first', 'second', '', '> plain quote', '> more', 'after']);
+	});
+
+	test('a plain quote, unquoted text and a selection across callouts keep the selection', () => {
+		assert.deepEqual(calloutLineRange(lineAt, 8, 8), [8, 8]);
+		assert.deepEqual(calloutLineRange(lineAt, 1, 1), [1, 1]);
+		assert.deepEqual(calloutLineRange(lineAt, 4, 9), [4, 9]);
+		const two = ['> [!note]', '> a', '> [!tip]', '> b'];
+		assert.deepEqual(calloutLineRange((n) => two[n - 1] ?? null, 2, 3), [2, 3]);
 	});
 });

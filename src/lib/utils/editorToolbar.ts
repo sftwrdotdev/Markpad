@@ -183,6 +183,31 @@ export function toggleCallout(lines: readonly string[], type?: string): string[]
 	return [`> [!${type ?? 'note'}]`, ...lines.map((line) => (line.trim() ? `> ${line}` : '>'))];
 }
 
+/**
+ * The lines the callout button acts on, as 1-based line numbers: the selected
+ * lines, grown to the whole callout when they sit inside one. Without this a
+ * caret on a callout's body line hands `toggleCallout` a quoted line with no
+ * `[!type]` head, and it wraps a second callout around it instead of changing
+ * or removing the one that is there. `lineAt` is null past either end.
+ */
+export function calloutLineRange(lineAt: (line: number) => string | null, start: number, end: number): [number, number] {
+	const quoted = (line: number) => (lineAt(line) ?? '').startsWith('>');
+	const isHead = (line: number) => CALLOUT_HEAD.test(lineAt(line) ?? '');
+	for (let line = start; line <= end; line++) {
+		// Not all quoted, or a second callout starts inside: the selection is
+		// already what the user means.
+		if (!quoted(line) || (line > start && isHead(line))) return [start, end];
+	}
+	let head = start;
+	while (!isHead(head)) {
+		if (!quoted(head - 1)) return [start, end];
+		head--;
+	}
+	let last = end;
+	while (quoted(last + 1) && !isHead(last + 1)) last++;
+	return [head, last];
+}
+
 export const LINE_MARKER_TOOL_IDS = Object.keys(LINE_MARKERS) as LineMarkerToolId[];
 
 /**
