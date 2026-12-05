@@ -8,6 +8,7 @@ use comrak::nodes::NodeValue;
 use comrak::{create_formatter, parse_document, Anchorizer, Arena, Options};
 use regex::{Captures, Regex};
 use std::borrow::Cow;
+use std::collections::HashMap;
 use std::fmt::Write as _;
 use std::fs;
 use std::path::Path;
@@ -1514,8 +1515,66 @@ pub(crate) fn convert_markdown_with(content: &str, split_blocks: bool) -> String
 
     let options = markdown_options();
 
-    let html = render_html(&masked_math.text, &options, split_blocks);
-    annotate_task_checkboxes(restore_math_spans(&html, &masked_math), raw_buffer)
+    let rendered = render_html(&masked_math, &options, split_blocks);
+    let html = restore_math_spans(&rendered.html, &masked_math);
+    let html = if rendered.anchors.is_empty() {
+        html
+    } else {
+        renumber_heading_ids(&html, rendered.anchors)
+    };
+    annotate_task_checkboxes(html, raw_buffer)
+}
+
+/// A heading's opening tag up to the line it starts on, or the link comrak
+/// closes a heading with, which nothing but `</hN>` follows.
+static HEADING_ID_RE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(concat!(
+        r#"<(?P<tag>h[1-6]) id="(?P<id>[^"]*)" data-sourcepos="(?P<line>\d+):"#,
+        r##"|<a href="#[^"]*"(?P<close> aria-label="Link to heading '[^"]*'" "##,
+        r#"data-heading-content="[^"]*" class="anchor"></a></h[1-6]>)"#,
+    ))
+    .unwrap()
+});
+
+/// Gives each heading the id `heading_anchors` computed for it.
+///
+/// comrak numbers a repeated heading (`objectives`, `objectives-1`) while it
+/// renders, but it anchorizes the masked text, where every math span has its
+/// own token. Two headings that read `第 11 章 $\alpha$ 衰变` look different to
+/// it, and both come out as `第-11-章-alpha-衰变` once `restore_math_spans`
+/// puts the source back. The outline keys its entries by id and cannot hold
+/// two the same. Renumbering the restored ids is not enough: a suffix comrak
+/// added to the masked text can land on a restored id and be numbered twice.
+/// So the ids come from the restored text itself, matched by the line each
+/// heading starts on, and completion offers exactly what is on the page.
+///
+/// Each line is used once, and a heading whose line has no anchor (raw HTML,
+/// an empty heading) keeps the id it has, as does its link.
+fn renumber_heading_ids(html: &str, anchors: Vec<HeadingAnchor>) -> String {
+    let mut by_line: HashMap<u32, String> = anchors
+        .into_iter()
+        .map(|anchor| (anchor.line, anchor.slug))
+        .collect();
+    let mut current: Option<String> = None;
+    HEADING_ID_RE
+        .replace_all(html, |caps: &Captures| {
+            if let Some(close) = caps.name("close") {
+                return match current.take() {
+                    Some(slug) => format!("<a href=\"#{slug}\"{}", close.as_str()),
+                    None => caps[0].to_owned(),
+                };
+            }
+            let line = caps["line"].parse::<u32>().ok();
+            current = line.and_then(|line| by_line.remove(&line));
+            match &current {
+                Some(slug) => format!(
+                    "<{} id=\"{slug}\" data-sourcepos=\"{}:",
+                    &caps["tag"], &caps["line"]
+                ),
+                None => caps[0].to_owned(),
+            }
+        })
+        .into_owned()
 }
 
 /// The document as one string, the form the export and the tests read.
@@ -1597,9 +1656,16 @@ fn block_split_formatter<'a>(
     PreviewFormatter::formatter(context, node, entering)
 }
 
-fn render_html(markdown: &str, options: &Options, split_blocks: bool) -> String {
+struct Rendered {
+    html: String,
+    /// The anchors the headings carry once the math is restored. Only worked
+    /// out when there is math: without it comrak's own ids are already right.
+    anchors: Vec<HeadingAnchor>,
+}
+
+fn render_html(masked: &MaskedMath, options: &Options, split_blocks: bool) -> Rendered {
     let arena = Arena::new();
-    let root = parse_document(&arena, markdown, options);
+    let root = parse_document(&arena, &masked.text, options);
     let mut html = String::new();
     if split_blocks {
         comrak::html::format_document_with_formatter(
@@ -1615,7 +1681,12 @@ fn render_html(markdown: &str, options: &Options, split_blocks: bool) -> String 
         PreviewFormatter::format_document(root, options, &mut html, 0).map(|_| ())
     }
     .expect("writing to a String cannot fail");
-    html
+    let anchors = if masked.spans.is_empty() {
+        Vec::new()
+    } else {
+        heading_anchors(root, masked)
+    };
+    Rendered { html, anchors }
 }
 
 /// Marks the rendered task checkboxes the frontend is allowed to toggle.
@@ -3053,6 +3124,84 @@ pub(crate) mod tests {
         }
     }
 
+    // #1142: three headings reading `第 11 章 $\alpha$ 衰变` all rendered as
+    // `第-11-章-alpha-衰变`, and the outline, keyed by id, stopped the window.
+    #[test]
+    fn repeated_headings_with_math_get_numbered_ids() {
+        let markdown = concat!(
+            "#### 第 11 章 $\\alpha$ 衰变\n\n",
+            "#### 第 1 章 原子\n\n",
+            "#### 第 11 章 $\\alpha$ 衰变\n\n",
+            "#### 第 1 章 原子\n\n",
+            "#### 第 11 章 $\\alpha$ 衰变\n\n",
+            "<h2 id=\"Kept As Written\">raw</h2>\n",
+        );
+        let html = convert_markdown(markdown);
+        let attribute = |name: &str| -> Vec<String> {
+            html.split(name)
+                .skip(1)
+                .map(|rest| rest.split('"').next().unwrap_or_default().to_owned())
+                .collect()
+        };
+        let ids = attribute(" id=\"");
+        let hrefs = attribute("<a href=\"#");
+
+        assert_eq!(
+            ids,
+            vec![
+                "第-11-章-alpha-衰变",
+                "第-1-章-原子",
+                "第-11-章-alpha-衰变-1",
+                "第-1-章-原子-1",
+                "第-11-章-alpha-衰变-2",
+                "Kept As Written",
+            ],
+        );
+        assert_eq!(hrefs, ids[..5], "each heading's link points at its own id");
+        let slugs: Vec<String> = outline(markdown, 0)
+            .anchors
+            .into_iter()
+            .map(|anchor| anchor.slug)
+            .collect();
+        assert_eq!(slugs, ids[..5], "completion offers the ids on the page");
+    }
+
+    /// The renumbering takes the restored text's ids, not comrak's numbered
+    /// ones, and leaves what the author wrote alone.
+    #[test]
+    fn heading_ids_with_math_match_completion_and_spare_raw_html() {
+        let ids_and_slugs = |markdown: &str| {
+            let html = convert_markdown(markdown);
+            let ids: Vec<String> = html
+                .split(" id=\"")
+                .skip(1)
+                .map(|rest| rest.split('"').next().unwrap_or_default().to_owned())
+                .collect();
+            let slugs: Vec<String> = outline(markdown, 0)
+                .anchors
+                .into_iter()
+                .map(|anchor| anchor.slug)
+                .collect();
+            (html, ids, slugs)
+        };
+
+        // comrak numbers the third heading `a-1` against the masked first one,
+        // which then restores to `a-1` too.
+        let (_, ids, slugs) = ids_and_slugs("# $a$ 1\n\n# A\n\n# A\n");
+        assert_eq!(ids, vec!["a-1", "a", "a-2"]);
+        assert_eq!(slugs, ids);
+
+        let (html, ids, _) = ids_and_slugs(concat!(
+            "<a href=\"#mine\" aria-label=\"Link to heading 'mine'\">top</a>\n\n",
+            "# $x$\n\n",
+            "<h2 id=\"Raw\" data-sourcepos=\"3:1-3:5\">raw</h2>\n\n",
+            "# $x$ <a href=\"#bar\" aria-label=\"Link to heading 'bar'\">b</a>\n",
+        ));
+        assert_eq!(ids, vec!["x", "Raw", "x-b"]);
+        assert!(html.contains("<a href=\"#mine\""), "{html}");
+        assert!(html.contains("<a href=\"#bar\""), "{html}");
+    }
+
     /// The spellings people actually write, and the ones they collide with.
     ///
     /// Every extension added here takes a character some other feature already
@@ -3657,6 +3806,7 @@ pub(crate) mod tests {
         // rather than a participant in it. `restore_math_spans` also runs on
         // the rendered HTML — it is the second half of `mask_math_spans`,
         // which *is* registered, and it never sees the source buffer.
+        // `renumber_heading_ids` rewrites the ids in that restored HTML.
         // `markdown_options` returns the parser configuration and never
         // touches the text at all; it is shared with `heading_anchors`, which
         // has to parse the document the way the renderer does.
@@ -3664,6 +3814,7 @@ pub(crate) mod tests {
             "render_html",
             "annotate_task_checkboxes",
             "restore_math_spans",
+            "renumber_heading_ids",
             "markdown_options",
         ];
 
