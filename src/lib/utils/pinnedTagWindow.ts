@@ -44,3 +44,7 @@ export function isNewWindowLabel(label: string): boolean {
 export async function openNewWindow(): Promise<void> {
 	await commands.createTransferWindow(`new-${Date.now()}`, null);
 }
+
+export async function openFilesInNewWindow(paths: string[]): Promise<void> {
+	await commands.openFilesInNewWindow(`new-${Date.now()}`, paths);
+}

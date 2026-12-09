@@ -1421,15 +1421,20 @@ describe('a file opened from outside asks which window it goes to', () => {
 		openHere?: string[];
 		windows?: ViewerWindowEntry[];
 		openDelay?: (paths: string[]) => number;
+		empty?: boolean;
+		newWindowFails?: boolean;
 	} = {}) {
 		const opened: string[][] = [];
 		const sent: Array<{ label: string; paths: string[] }> = [];
+		const newWindows: string[][] = [];
 		let raised = 0;
 		let windows = options.windows ?? [SELF, OTHER];
 		const deps: OpenFilePickerDeps = {
 			selfLabel: SELF.label,
 			setting: () => options.setting ?? 'ask',
 			isOpenHere: (path) => (options.openHere ?? []).includes(path),
+			// Empty until something has loaded here.
+			isEmpty: () => (options.empty ?? false) && opened.length === 0,
 			listWindows: async () => windows,
 			openHere: async (paths) => {
 				await wait(options.openDelay?.(paths) ?? 0);
@@ -1437,6 +1442,10 @@ describe('a file opened from outside asks which window it goes to', () => {
 			},
 			sendTo: async (label, paths) => {
 				sent.push({ label, paths });
+			},
+			openInNewWindow: async (paths) => {
+				if (options.newWindowFails) throw new Error('window not built');
+				newWindows.push(paths);
 			},
 			raise: async () => {
 				raised++;
@@ -1449,6 +1458,7 @@ describe('a file opened from outside asks which window it goes to', () => {
 			picker,
 			opened,
 			sent,
+			newWindows,
 			raised: () => raised,
 			closeWindow: (label: string) => {
 				windows = windows.filter((window) => window.label !== label);
@@ -1590,6 +1600,68 @@ describe('a file opened from outside asks which window it goes to', () => {
 		assert.deepEqual(opened, [['/notes/a.md']]);
 	});
 
+	// #1148
+	test('choosing a new window opens every file there and nothing here', async () => {
+		const { picker, opened, sent, newWindows } = setup();
+		picker.request('/notes/a.md');
+		picker.request('/notes/b.md');
+		await wait();
+		picker.select(picker.state.windows.length);
+		await picker.confirm();
+		assert.deepEqual(newWindows, [['/notes/a.md', '/notes/b.md']]);
+		assert.deepEqual(opened, []);
+		assert.deepEqual(sent, []);
+	});
+
+	test('"New window" opens the files together in one new window, without asking', async () => {
+		const { picker, opened, newWindows } = setup({ setting: 'newWindow' });
+		picker.request('/notes/a.md');
+		picker.request('/notes/b.md');
+		await wait();
+		assert.equal(picker.state.show, false);
+		assert.deepEqual(newWindows, [['/notes/a.md', '/notes/b.md']]);
+		assert.deepEqual(opened, []);
+	});
+
+	// A launch with no session, and the new window the files were sent to.
+	test('"New window" loads here when this window has nothing open', async () => {
+		const { picker, opened, newWindows } = setup({ setting: 'newWindow', empty: true });
+		picker.request('/notes/a.md');
+		picker.request('/notes/b.md');
+		await wait();
+		assert.deepEqual(opened, [['/notes/a.md', '/notes/b.md']]);
+		assert.deepEqual(newWindows, []);
+
+		picker.request('/notes/c.md');
+		await wait();
+		assert.deepEqual(newWindows, [['/notes/c.md']], 'once something is open here, the next file gets a window');
+	});
+
+	test('"New window" switches to a file already open here', async () => {
+		const { picker, opened, newWindows } = setup({ setting: 'newWindow', openHere: ['/notes/a.md'] });
+		picker.request('/notes/a.md');
+		await wait();
+		assert.deepEqual(opened, [['/notes/a.md']]);
+		assert.deepEqual(newWindows, []);
+	});
+
+	test('"New window" waits for the window to be ready, as asking does', async () => {
+		const { picker, newWindows } = setup({ setting: 'newWindow', ready: false });
+		picker.request('/notes/a.md');
+		await wait();
+		assert.deepEqual(newWindows, []);
+		picker.markReady();
+		await wait();
+		assert.deepEqual(newWindows, [['/notes/a.md']]);
+	});
+
+	test('a new window that fails to open leaves the files here', async () => {
+		const { picker, opened } = setup({ setting: 'newWindow', newWindowFails: true });
+		picker.request('/notes/a.md');
+		await wait();
+		assert.deepEqual(opened, [['/notes/a.md']]);
+	});
+
 	test('cancel opens nothing, anywhere', async () => {
 		const { picker, opened, sent } = setup();
 		picker.request('/notes/a.md');
@@ -1617,12 +1689,13 @@ describe('a file opened from outside asks which window it goes to', () => {
 		picker.keydown(key('ArrowDown'));
 		picker.keydown(key('ArrowDown'));
 		picker.keydown(key('ArrowDown'));
-		assert.equal(picker.state.selected, 2, 'no wrapping past the bottom');
+		picker.keydown(key('ArrowDown'));
+		assert.equal(picker.state.selected, 3, 'the new window, last; no wrapping past it');
 
 		picker.keydown(key('Home'));
 		assert.equal(picker.state.selected, 0);
 		picker.keydown(key('End'));
-		assert.equal(picker.state.selected, 2);
+		assert.equal(picker.state.selected, 3);
 
 		// Enter/y and Escape/n are `Modal`'s, so they must reach it untouched.
 		for (const name of ['Enter', 'y', 'Escape', 'n', 'Tab']) {

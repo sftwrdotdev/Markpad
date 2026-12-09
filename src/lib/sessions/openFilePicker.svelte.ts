@@ -10,8 +10,12 @@ import type { ViewerWindowEntry } from '../utils/viewerWindows.js';
  * receives it (see `OpenFileTarget`) and brought it to the front. This decides,
  * in that window, whether to load the file there as before or to ask first.
  *
- * It asks when all of these hold. Otherwise the file loads here, as it always
- * has:
+ * With `newWindow` the files open in a new window, or here when this window
+ * has nothing open, so a launch with no session does not leave an empty
+ * window behind.
+ *
+ * It asks when all of these hold. Otherwise, under `ask` or `lastWindow`,
+ * the file loads here, as it always has:
  * - the setting is `ask`;
  * - this window does not already have the file, which would only switch to
  *   its tab — a launch file this window is restoring itself, say;
@@ -24,8 +28,8 @@ import type { ViewerWindowEntry } from '../utils/viewerWindows.js';
  *
  * Explorer starts one process per selected file, so a multi-select arrives as
  * several deliveries a few milliseconds apart. They are collected for
- * `batchMs` and asked about once; any that arrive while the question is on
- * screen join it.
+ * `batchMs` and asked about once, or opened in one new window; any that
+ * arrive while the question is on screen join it.
  *
  * Every outside dependency is passed in, as `createDocumentSession` takes
  * its, so the decision can be driven without Tauri or the viewer.
@@ -36,10 +40,13 @@ export interface OpenFilePickerDeps {
 	setting: () => OpenFileTarget;
 	/** Whether this window already has a tab on `path`. */
 	isOpenHere: (path: string) => boolean;
+	/** Whether this window has no document open, only the home tab or nothing. */
+	isEmpty: () => boolean;
 	listWindows: () => Promise<ViewerWindowEntry[]>;
 	openHere: (paths: string[]) => Promise<void>;
 	/** Hand the files to another window and bring it to the front. */
 	sendTo: (label: string, paths: string[]) => Promise<void>;
+	openInNewWindow: (paths: string[]) => Promise<void>;
 	/**
 	 * Bring this window to the front as the question opens. At launch a
 	 * reopened window raised for its own launch files can come up over the
@@ -53,6 +60,7 @@ export interface OpenFilePickerState {
 	show: boolean;
 	paths: string[];
 	windows: ViewerWindowEntry[];
+	/** An index into `windows`, or `windows.length` for a new window, listed last. */
 	selected: number;
 }
 
@@ -75,9 +83,14 @@ export function createOpenFilePicker(deps: OpenFilePickerDeps) {
 		return opening;
 	}
 
+	/** A window that fails to open still leaves "open it" to answer, so here. */
+	function openInNewWindow(paths: string[]): Promise<void> {
+		return deps.openInNewWindow(paths).catch(() => openHere(paths));
+	}
+
 	function request(path: string) {
 		if (!path) return;
-		if (deps.setting() !== 'ask' || deps.isOpenHere(path)) {
+		if (deps.setting() === 'lastWindow' || deps.isOpenHere(path)) {
 			void openHere([path]);
 			return;
 		}
@@ -89,7 +102,7 @@ export function createOpenFilePicker(deps: OpenFilePickerDeps) {
 			return;
 		}
 		collecting = [path];
-		setTimeout(() => void ask(), batchMs);
+		setTimeout(() => void (deps.setting() === 'newWindow' ? openBatchInNewWindow() : ask()), batchMs);
 	}
 
 	/** Asks about the files that waited, and every later one. Once is enough. */
@@ -99,6 +112,15 @@ export function createOpenFilePicker(deps: OpenFilePickerDeps) {
 		const paths = waiting;
 		waiting = [];
 		for (const path of paths) request(path);
+	}
+
+	async function openBatchInNewWindow() {
+		// A file still loading here makes this window not empty any more.
+		await opening;
+		const paths = collecting ?? [];
+		collecting = null;
+		if (paths.length === 0) return;
+		await (deps.isEmpty() ? openHere(paths) : openInNewWindow(paths));
 	}
 
 	async function ask() {
@@ -135,8 +157,13 @@ export function createOpenFilePicker(deps: OpenFilePickerDeps) {
 	 */
 	async function confirm() {
 		if (!state.show) return;
+		const newWindow = state.selected === state.windows.length;
 		const target = state.windows[state.selected];
 		const paths = close();
+		if (newWindow) {
+			await openInNewWindow(paths);
+			return;
+		}
 		const elsewhere =
 			target &&
 			target.label !== deps.selfLabel &&
@@ -154,7 +181,7 @@ export function createOpenFilePicker(deps: OpenFilePickerDeps) {
 	}
 
 	function select(index: number) {
-		if (index >= 0 && index < state.windows.length) state.selected = index;
+		if (index >= 0 && index <= state.windows.length) state.selected = index;
 	}
 
 	/**
@@ -164,7 +191,7 @@ export function createOpenFilePicker(deps: OpenFilePickerDeps) {
 	 * which already answers Enter/y, Escape/n and Tab.
 	 */
 	function keydown(e: KeyboardEvent) {
-		const last = state.windows.length - 1;
+		const last = state.windows.length;
 		const to =
 			e.key === 'ArrowDown' ? state.selected + 1
 			: e.key === 'ArrowUp' ? state.selected - 1

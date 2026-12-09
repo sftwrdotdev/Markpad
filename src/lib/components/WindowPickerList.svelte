@@ -8,7 +8,8 @@
 </script>
 
 <!--
-	The open windows, named the way the tab's "Move to window" menu names them.
+	The open windows, named the way the tab's "Move to window" menu names them,
+	then a new window.
 	The keys are `Modal`'s (see `OpenFilePicker.keydown`); a click selects and a
 	double-click opens.
 -->
@@ -29,6 +30,17 @@
 			{/if}
 		</button>
 	{/each}
+	<button
+		type="button"
+		class="window-option"
+		class:selected={picker.state.selected === picker.state.windows.length}
+		role="option"
+		aria-selected={picker.state.selected === picker.state.windows.length}
+		onclick={() => picker.select(picker.state.windows.length)}
+		ondblclick={() => void picker.confirm()}>
+		<span class="window-dot new"></span>
+		<span class="window-name">{t('menu.newWindow', settings.language)}</span>
+	</button>
 </div>
 
 <style>
@@ -78,6 +90,13 @@
 	.window-dot.untagged {
 		background: transparent;
 		border: 1px solid var(--color-border-default);
+		box-sizing: border-box;
+	}
+
+	/* Dashed, so it does not read as an untagged window that is already open. */
+	.window-dot.new {
+		background: transparent;
+		border: 1px dashed var(--color-fg-muted);
 		box-sizing: border-box;
 	}
 

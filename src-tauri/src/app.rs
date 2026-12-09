@@ -146,6 +146,7 @@ fn bindings_builder() -> tauri_specta::Builder<tauri::Wry> {
             tab_transfer::cancel_detached_tab,
             tab_transfer::refresh_detached_tab,
             window_runtime::create_transfer_window,
+            window_runtime::open_files_in_new_window,
             window_runtime::set_window_meta,
             window_runtime::set_window_files,
             window_runtime::windows_restored,
