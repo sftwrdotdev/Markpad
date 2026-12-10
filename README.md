@@ -80,6 +80,14 @@ Every file below is on the [latest release](https://github.com/sftwrdotdev/Markp
 
 The two Windows files differ only in that one installs and one does not — `-setup.exe` puts Markpad in Program Files and the Start menu; the plain `.exe` runs from wherever you put it.
 
+For a silent Windows installation, run the `-setup.exe` installer with NSIS's case-sensitive `/S` switch (capital `S`):
+
+```powershell
+Start-Process -FilePath '.\Markpad_x.y.z_x64-setup.exe' -ArgumentList '/S' -Wait
+```
+
+Use the `arm64-setup.exe` file on ARM64 Windows. `/silent` and `/s` are not NSIS silent-install switches. The installer may still request administrator approval when Windows requires it.
+
 To keep the settings with the `.exe`, for example on a USB stick, create a folder named `MarkpadData` next to it. While that folder exists, Markpad stores everything there instead of in your user profile. Settings you already have do not move on their own: export them in Settings first and import them after.
 
 > After a direct `.dmg` or Homebrew (macOS), `*-setup.exe` (Windows NSIS) or `.AppImage` (Linux) install, Markpad self-updates from GitHub releases via the in-app *Check for Updates…* entry (macOS app menu, or Settings elsewhere). Chocolatey and Snap keep Markpad current through those package managers instead.
