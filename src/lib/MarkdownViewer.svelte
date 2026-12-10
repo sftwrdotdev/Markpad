@@ -32,7 +32,7 @@ import { createColdEnrichmentRestore } from './sessions/coldEnrichmentRestore.js
 	import { autoSaveFailureNeedsToast, isAutoSaveEligible } from './utils/autoSaveTimer.js';
 	import { exportAsHtml as _exportHtml, exportAsPdf as _exportPdf } from './utils/export';
 	import { askToOpenExportedFile } from './utils/openExportedFile.js';
-	import { showsHomeScreen } from './utils/homeTab.js';
+	import { isHomePath, showsHomeScreen } from './utils/homeTab.js';
 	import { handleCopy as handlePreviewCopy } from './utils/previewCopy.js';
 	import { hasExportableDocument } from './utils/tabFileActions.js';
 	import { editorLanguageFor } from './utils/editorLanguage.js';
@@ -113,7 +113,7 @@ import { createRecentFiles } from './utils/recentFiles.js';
 	const appWindow = getCurrentWindow();
 
 	import HomePage from './components/HomePage.svelte';
-	import { openNewWindow, pinnedTagFromWindowLabel } from './utils/pinnedTagWindow.js';
+	import { isNewWindowLabel, openFilesInNewWindow, openNewWindow, pinnedTagFromWindowLabel } from './utils/pinnedTagWindow.js';
 	import { attachTableColumnResize } from './utils/tableColumnResize.js';
 import { tabManager, type Tab } from './stores/tabs.svelte.js';
 import { createTabMovers, createTransferOptions } from './sessions/windowTransfer.js';
@@ -556,12 +556,14 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 		selfLabel: appWindow.label,
 		setting: () => settings.openFileTarget,
 		isOpenHere: (path) => tabManager.tabs.some((tab) => isSameFilePath(tab, { path })),
+		isEmpty: () => tabManager.tabs.every((tab) => isHomePath(tab.path)),
 		listWindows: () => commands.listViewerWindows() as Promise<ViewerWindowEntry[]>,
 		openHere: (paths) => openFromOutside(paths),
 		sendTo: async (label, paths) => {
 			await emitToWindow(label, 'open-files-here', paths);
 			await commands.focusWindow(label);
 		},
+		openInNewWindow: (paths) => openFilesInNewWindow(paths),
 		raise: () => commands.focusWindow(appWindow.label).then(() => {}),
 	});
 
@@ -2740,10 +2742,18 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 
 			// Startup-file delivery (argv / macOS Opened-before-ready stash).
 			// Every window asks; Rust hands the launch's files out once, to the
-			// launch window, so a detached window never re-opens them.
+			// launch window, so a detached window never re-opens them. Other
+			// windows get only the files routed to them.
 			try {
 				const args: string[] = await commands.sendMarkdownPath();
-				if (!isDisposed) for (const path of args ?? []) openFilePicker.request(path);
+				// A `window-new-*` window is sent files that were opened in a new
+				// window for it (`openFilesInNewWindow`) or that it already has
+				// open. Neither needs asking, and asking about the first would
+				// open yet another window.
+				if (!isDisposed && args?.length) {
+					if (isNewWindowLabel(appWindow.label)) await openFromOutside(args);
+					else for (const path of args) openFilePicker.request(path);
+				}
 			} catch (error) {
 				console.error('Error receiving Markdown file path:', error);
 			}

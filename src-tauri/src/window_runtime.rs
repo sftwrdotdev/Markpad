@@ -92,7 +92,8 @@ pub struct AppState {
     /// A window has no entry until its restore has finished; `file_holder`
     /// answers from its snapshot until then.
     open_files: Mutex<HashMap<String, Vec<String>>>,
-    /// Launch files routed to the window that already has them open.
+    /// Launch files routed to the window that already has them open, and
+    /// files staged for a window `open_files_in_new_window` is building.
     launch_routing: Mutex<LaunchRouting>,
     /// Files named on a command line, with the view it asked for, until a
     /// window opens them (`take_command_line_open`).
@@ -119,9 +120,10 @@ pub struct CommandLineOpen {
 }
 
 /// Launch files that belong to a window other than the launch window, because
-/// that window is restoring a tab on them. A window takes its share when it
-/// asks `send_markdown_path`; one that asked before the launch window handed
-/// the files out is sent them as `file-path` instead.
+/// that window is restoring a tab on them, and files staged for a new window
+/// (`open_files_in_new_window`). A window takes its share when it asks
+/// `send_markdown_path`; one that asked before the launch window handed the
+/// files out is sent them as `file-path` instead.
 #[derive(Default)]
 struct LaunchRouting {
     asked: HashSet<String>,
@@ -541,7 +543,8 @@ fn snapshot_keys(config: &Path, label: &str) -> Vec<String> {
 
 /// Every open viewer window's files, for `file_holder`: what it reported, or,
 /// before its first report, the identities of the files its snapshot is
-/// restoring. Sorted by label, so the launch window comes first.
+/// restoring, plus any staged for it in `routed` that it has not taken yet.
+/// Sorted by label, so the launch window comes first.
 fn held_files<R: Runtime>(app: &AppHandle<R>) -> Vec<(String, Vec<String>)> {
     let mut labels: Vec<String> = app
         .webview_windows()
@@ -549,16 +552,25 @@ fn held_files<R: Runtime>(app: &AppHandle<R>) -> Vec<(String, Vec<String>)> {
         .filter(|label| is_viewer_label(label))
         .collect();
     labels.sort();
-    let reported = lock_recover(&app.state::<AppState>().open_files).clone();
+    let state = app.state::<AppState>();
+    let reported = lock_recover(&state.open_files).clone();
+    let staged = lock_recover(&state.launch_routing).routed.clone();
     let config = crate::portable::config_dir(app).ok();
     labels
         .into_iter()
         .map(|label| {
-            let files = match (reported.get(&label), config.as_deref()) {
+            let mut files = match (reported.get(&label), config.as_deref()) {
                 (Some(files), _) => files.clone(),
                 (None, Some(config)) => snapshot_keys(config, &label),
                 (None, None) => Vec::new(),
             };
+            files.extend(
+                staged
+                    .get(&label)
+                    .into_iter()
+                    .flatten()
+                    .map(|path| file_key(path)),
+            );
             (label, files)
         })
         .collect()
@@ -1488,6 +1500,34 @@ pub async fn create_transfer_window(
     built
 }
 
+/// Opens `paths` in a new window. They wait in `routed` until the window asks
+/// `send_markdown_path` on mount, so none is lost to a listener that is not
+/// there yet. `token` is a New Window token (`new-…`), so the window claims no tab.
+///
+/// Async for the same reason as `create_transfer_window`.
+#[tauri::command]
+#[specta::specta]
+pub async fn open_files_in_new_window(
+    app: AppHandle,
+    token: String,
+    paths: Vec<String>,
+) -> Result<(), String> {
+    let label = crate::tab_transfer::destination_label(&token);
+    let state = app.state::<AppState>();
+    {
+        let mut routing = lock_recover(&state.launch_routing);
+        if app.get_webview_window(&label).is_some() || routing.routed.contains_key(&label) {
+            return Err(format!("window {label} already exists"));
+        }
+        routing.routed.insert(label.clone(), paths);
+    }
+    let built = build_viewer_window(&app, &label);
+    if built.is_err() {
+        lock_recover(&state.launch_routing).routed.remove(&label);
+    }
+    built
+}
+
 /// Enters `label` in the registry holding `name`, as `set_window_meta` would.
 /// The window's own first report replaces it.
 fn reserve_window_tag(
@@ -1669,8 +1709,8 @@ pub fn unwatch_file(window: tauri::Window, state: State<'_, WatcherState>) -> Re
 }
 
 /// The launch's files, handed once to the launch window. Every window asks;
-/// the others, and any later ask, get nothing, so a new window never reopens
-/// the files the app was started with.
+/// the others, and any later ask, get only what was routed to them, so a new
+/// window never reopens the files the app was started with.
 ///
 /// Except the ones a reopened window (#990) is restoring a tab on: those go to
 /// that window instead of becoming a second copy in the launch window (#1001
@@ -1695,6 +1735,12 @@ pub fn send_markdown_path(
             routing.took_files = Some(label.clone());
         }
         drop(routing);
+        // Held from now until the window's next report, which lists them once
+        // they load. Only a window that has reported: before that its
+        // snapshot answers, and an entry here would hide it.
+        if let Some(held) = lock_recover(&state.open_files).get_mut(&label) {
+            held.extend(files.iter().map(|path| file_key(path)));
+        }
         if !files.is_empty() {
             if let Some(window) = app.get_webview_window(&label) {
                 bring_to_front(&window);

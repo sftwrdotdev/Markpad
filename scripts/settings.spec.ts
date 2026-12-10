@@ -1074,9 +1074,11 @@ describe('settings persistence', async () => {
 		assert.equal(createStore().openFileTarget, 'lastWindow');
 		resetStorage({ 'files.openFileTarget': 'ask' });
 		assert.equal(createStore().openFileTarget, 'ask');
+		resetStorage({ 'files.openFileTarget': 'newWindow' });
+		assert.equal(createStore().openFileTarget, 'newWindow');
 		resetStorage({ 'files.openFileTarget': 'nextWindow' });
 		assert.equal(createStore().openFileTarget, 'lastWindow');
-		assert.deepEqual(OPEN_FILE_TARGET_OPTIONS.map((option) => option.value), ['lastWindow', 'ask']);
+		assert.deepEqual(OPEN_FILE_TARGET_OPTIONS.map((option) => option.value), ['lastWindow', 'newWindow', 'ask']);
 		assert.ok(OPEN_FILE_TARGET_OPTIONS.every((option) => isOpenFileTarget(option.value)));
 	});
 

@@ -51,8 +51,8 @@ export const commands = {
 	markdownOutline: (markdown: string, frontMatterLines: number) => __TAURI_INVOKE<Outline>("markdown_outline", { markdown, frontMatterLines }),
 	/**
 	 *  The launch's files, handed once to the launch window. Every window asks;
-	 *  the others, and any later ask, get nothing, so a new window never reopens
-	 *  the files the app was started with.
+	 *  the others, and any later ask, get only what was routed to them, so a new
+	 *  window never reopens the files the app was started with.
 	 * 
 	 *  Except the ones a reopened window (#990) is restoring a tab on: those go to
 	 *  that window instead of becoming a second copy in the launch window (#1001
@@ -253,6 +253,14 @@ export const commands = {
 	 *  deadlocks building a window there (tauri-apps/tauri#12521).
 	 */
 	createTransferWindow: (token: string, tagName: string | null) => __TAURI_INVOKE<null>("create_transfer_window", { token, tagName }),
+	/**
+	 *  Opens `paths` in a new window. They wait in `routed` until the window asks
+	 *  `send_markdown_path` on mount, so none is lost to a listener that is not
+	 *  there yet. `token` is a New Window token (`new-…`), so the window claims no tab.
+	 * 
+	 *  Async for the same reason as `create_transfer_window`.
+	 */
+	openFilesInNewWindow: (token: string, paths: string[]) => __TAURI_INVOKE<null>("open_files_in_new_window", { token, paths }),
 	setWindowMeta: (tagName: string | null, tagColor: string | null, activeTabTitle: string, tabCount: number) => __TAURI_INVOKE<void>("set_window_meta", { tagName, tagColor, activeTabTitle, tabCount }),
 	/**
 	 *  A viewer window's report of the files it has open, sent once its restore
