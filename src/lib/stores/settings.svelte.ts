@@ -117,6 +117,7 @@ export function isSupportedLanguage(value: unknown): value is LanguageCode {
  * tags such as `nog` (Nogai).
  */
 const LANGUAGE_BY_PRIMARY_SUBTAG: Readonly<Record<string, LanguageCode>> = {
+	ar: 'ar',
 	cs: 'cs',
 	da: 'da',
 	de: 'de',

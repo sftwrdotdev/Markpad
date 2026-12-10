@@ -389,7 +389,7 @@ describe('shortcut registry', () => {
 		// was that the existing ones are already translated. That is a claim about
 		// the dictionary, so it is measured here rather than asserted from memory.
 		const languages = getSupportedLanguages().map((l) => l.code) as LanguageCode[];
-		assert.equal(languages.length, 26);
+		assert.equal(languages.length, 27);
 
 		const measured = new Map<string, number>();
 		for (const key of new Set([...SHORTCUTS.map((e) => e.labelKey), ...SHORTCUT_GROUPS.map((g) => g.labelKey)])) {

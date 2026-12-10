@@ -2,6 +2,7 @@ import { createSubscriber } from 'svelte/reactivity';
 
 export type LanguageCode =
 	| 'en' // English
+	| 'ar' // Arabic
 	| 'ja' // Japanese
 	| 'zh-CN' // Chinese (Simplified)
 	| 'zh-TW' // Chinese (Traditional)
@@ -34,6 +35,7 @@ export interface Translation {
 
 export function getSupportedLanguages() {
 	return [
+		{ code: 'ar' as LanguageCode, name: 'Arabic', nativeName: 'العربية' },
 		{ code: 'cs' as LanguageCode, name: 'Czech', nativeName: 'Čeština' },
 		{ code: 'da' as LanguageCode, name: 'Danish', nativeName: 'Dansk' },
 		{ code: 'nl' as LanguageCode, name: 'Dutch', nativeName: 'Nederlands' },

@@ -770,7 +770,9 @@ describe('settings persistence', async () => {
 		assert.equal(resolveLanguageTag('pt'), 'pt');
 		assert.equal(resolveLanguageTag('pt-PT'), 'pt');
 		assert.equal(resolveLanguageTag('en_GB'), 'en');
-		assert.equal(resolveLanguageTag('ar'), null);
+		assert.equal(resolveLanguageTag('ar'), 'ar');
+		assert.equal(resolveLanguageTag('ar-EG'), 'ar');
+		assert.equal(resolveLanguageTag('sw'), null);
 		assert.equal(resolveLanguageTag('nog'), null); // used to match startsWith('no')
 		assert.equal(resolveLanguageTag(''), null);
 		assert.equal(resolveLanguageTag(null), null);
@@ -778,8 +780,10 @@ describe('settings persistence', async () => {
 	});
 
 	test('system detection falls back to English for unsupported locales', () => {
-		setNavigatorLanguage('ar-EG');
+		setNavigatorLanguage('sw-KE');
 		assert.equal(detectSystemLanguage(), 'en');
+		setNavigatorLanguage('ar-EG');
+		assert.equal(detectSystemLanguage(), 'ar');
 		setNavigatorLanguage('nb-NO');
 		assert.equal(detectSystemLanguage(), 'no');
 		setNavigatorLanguage('en-US');

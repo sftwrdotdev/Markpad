@@ -39,7 +39,7 @@
 **More**
 - Windows, macOS and Linux
 - No telemetry, free and open source
-- 26 interface languages
+- 27 interface languages
 
 ## Download
 
