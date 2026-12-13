@@ -37,7 +37,7 @@ export type EditorClipboardDeps = {
  *
  * What cut and copy take: `clipboardTextForSelection` in utils/editorEdits.ts.
  */
-export async function pasteFromClipboard(deps: EditorClipboardDeps) {
+export async function pasteFromClipboard(deps: EditorClipboardDeps, pasteUrlsAsLinks: boolean) {
 	const editor = deps.editor();
 	const monaco = deps.monaco();
 	// Focus first, as `runEditorAction` does, and for the same reason: this
@@ -130,11 +130,10 @@ export async function pasteFromClipboard(deps: EditorClipboardDeps) {
 				return;
 			}
 
-			// if it's not a URL or we have no multi-line selection/complex case, just insert
 			const hasSelection = selections.some((s) => !s.isEmpty());
 			const isMultiLine = selections.some((s) => s.startLineNumber !== s.endLineNumber);
 
-			if (!isUrl || isMultiLine || !isLinkifyPasteTarget(model, selections[0], monaco.editor)) {
+			if (!pasteUrlsAsLinks || !isUrl || isMultiLine || !isLinkifyPasteTarget(model, selections[0], monaco.editor)) {
 				const edits = selections.map(s => ({
 					range: s,
 					text: rawText,

@@ -48,6 +48,7 @@ export type EditorActionDeps = {
 	monaco: MonacoKeys;
 	isMac: boolean;
 	settings: {
+		pasteUrlsAsLinks: boolean;
 		minimap: boolean;
 		vimMode: boolean;
 		statusBar: boolean;
@@ -59,6 +60,7 @@ export type EditorActionDeps = {
 		toggleLineHighlight(): void;
 	};
 	oncommand?: (command: ViewerCommand) => void;
+	pasteUrls: (asLinks: boolean) => Promise<void>;
 	copyToClipboard: () => Promise<void>;
 	toggleInlineWrapTool: (id: InlineWrapToolId) => void;
 	toggleTagFormat: (marker: string) => void;
@@ -138,6 +140,15 @@ function builtinEditorActions(deps: EditorActionDeps, lang: LanguageCode): Monac
 			keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyC],
 			keybindingContext: "editorTextFocus",
 			run: copyToClipboard,
+		},
+
+		{
+			id: 'paste-alternate-url-format',
+			label: t('menu.pasteAlternateUrlFormat', lang),
+			keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyMod.Alt | monaco.KeyCode.KeyV],
+			precondition: '!editorReadonly',
+			keybindingContext: 'editorTextFocus && !altGraphChord',
+			run: () => deps.pasteUrls(!settings.pasteUrlsAsLinks),
 		},
 
 		{

@@ -1337,21 +1337,23 @@ describe('paste URL context', () => {
 		// caret in a fence, then in prose: the guard decides between the bare URL
 		// and `[label](url)`.
 		const url = 'https://example.com/a';
-		stubTauriInvoke(t, async (cmd) => (cmd === 'clipboard_read_text' ? url : null));
-		const pasteInto = async (lines: string[], line: number, column: number) => {
+		let clipboardText = url;
+		stubTauriInvoke(t, async (cmd) => (cmd === 'clipboard_read_text' ? clipboardText : null));
+		const pasteInto = async (lines: string[], line: number, column: number, asLinks = true, selected = '') => {
 			const edits: { source: string; text: string }[] = [];
 			const selection = {
 				startLineNumber: line,
 				startColumn: column,
 				endLineNumber: line,
-				endColumn: column,
-				isEmpty: () => true,
+				endColumn: column + selected.length,
+				isEmpty: () => selected.length === 0,
 			};
 			const editor = {
 				focus: () => {},
 				getModel: () => ({
 					getLanguageId: () => 'markdown',
 					getValue: () => lines.join('\n'),
+					getValueInRange: () => selected,
 					getLinesContent: () => lines,
 				}),
 				getSelections: () => [selection],
@@ -1372,7 +1374,7 @@ describe('paste URL context', () => {
 				// No document path: the image branch is skipped, as for an untitled tab.
 				tabs: { activeTab: { path: undefined } },
 				settings: { imageDirectory: 'img', macosImageScaling: false },
-			});
+			}, asLinks);
 			return edits;
 		};
 
@@ -1380,6 +1382,18 @@ describe('paste URL context', () => {
 		assert.deepEqual(await pasteInto(['```', 'code', '```', 'prose '], 4, 7), [
 			{ source: 'paste-link', text: `[example.com/a](${url})` },
 		]);
+		// #1152: plain paste replaces a selection verbatim. Formatted paste uses it as the label.
+		clipboardText = '  www.example.com/a  ';
+		for (const selected of ['', 'Example']) {
+			assert.deepEqual(await pasteInto([selected], 1, 1, false, selected), [
+				{ source: 'paste-text', text: clipboardText },
+			]);
+			assert.deepEqual(await pasteInto([selected], 1, 1, true, selected), [
+				{ source: 'paste-link', text: `[${selected || 'example.com/a'}](http://www.example.com/a)` },
+			]);
+		}
+		clipboardText = 'see ' + url;
+		assert.deepEqual(await pasteInto(['prose'], 1, 1), [{ source: 'paste-text', text: clipboardText }]);
 	});
 
 	test('a URL pasted into prose still becomes a markdown link', () => {

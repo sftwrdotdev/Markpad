@@ -383,6 +383,7 @@
 				isMac: isMacPlatform(),
 				settings,
 				oncommand: (command) => oncommand?.(command),
+				pasteUrls: (asLinks) => editorClipboard.pasteFromClipboard(clipboard, asLinks),
 				copyToClipboard,
 				toggleInlineWrapTool,
 				toggleTagFormat,
@@ -477,7 +478,7 @@
 		settings,
 	};
 	export function pasteFromClipboard() {
-		return editorClipboard.pasteFromClipboard(clipboard);
+		return editorClipboard.pasteFromClipboard(clipboard, settings.pasteUrlsAsLinks);
 	}
 	export function copyToClipboard() {
 		return editorClipboard.copyToClipboard(clipboard);
