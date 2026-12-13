@@ -218,7 +218,7 @@ function createComponent(backend: Backend, editor: unknown): Component {
 		showWordCount: () => true,
 	});
 	return {
-		paste: () => clipboard.pasteFromClipboard(deps),
+		paste: () => clipboard.pasteFromClipboard(deps, true),
 		drop: (path, x, y) => clipboard.handleDroppedFile(deps, path, x, y),
 		cut: () => clipboard.cutToClipboard(deps),
 		contentChange: [() => doc.contentChanged()],

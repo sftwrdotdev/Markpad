@@ -115,6 +115,24 @@ describe('context menu actions', () => {
 	});
 });
 
+// #1152: Monaco supplies an editor argument and keeps the action across preference changes.
+test('alternate paste uses the opposite of the current URL preference', async () => {
+	const settings = { pasteUrlsAsLinks: true };
+	const formats: boolean[] = [];
+	const deps = {
+		monaco: { KeyMod, KeyCode }, isMac: true, settings,
+		pasteUrls: async (asLinks: boolean) => { formats.push(asLinks); },
+	} as unknown as EditorActionDeps;
+	const action = editorActions(deps, 'en').find((entry) => entry.id === 'paste-alternate-url-format');
+	assert.ok(action);
+	await action.run({} as never);
+	assert.equal(settings.pasteUrlsAsLinks, true);
+	settings.pasteUrlsAsLinks = false;
+	await action.run({} as never);
+	assert.equal(settings.pasteUrlsAsLinks, false);
+	assert.deepEqual(formats, [false, true]);
+});
+
 describe('AltGr guard', () => {
 	test('every Ctrl+Alt action refuses a keystroke that is really AltGr', () => {
 		// Windows sends AltGr as Ctrl+Alt, so on a Polish layout AltGr+Z (ż) is also
