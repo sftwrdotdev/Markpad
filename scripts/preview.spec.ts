@@ -1824,3 +1824,22 @@ describe('table column resize', () => {
 		detach = () => {};
 	});
 });
+
+/** #192: Markdown preview needs per-block direction for mixed-language documents. */
+describe('preview text direction', () => {
+	test('auto-detects prose direction while preserving explicit direction and code blocks', () => {
+		const host = document.createElement('div');
+		patchPreview(host, '<p>اردو متن (API 123)</p>\0<p>English text</p>\0<p dir="ltr">اردو</p>\0<div dir="rtl"><p>English</p></div>\0<pre><code>const x = 1;</code></pre>', '/notes.md', new Set());
+		const paragraphs = Array.from(host.querySelectorAll('p'));
+		assert.deepEqual(paragraphs.map((p) => p.getAttribute('dir')), ['auto', 'auto', 'ltr', null]);
+		assert.equal(host.querySelector('pre')?.getAttribute('dir'), null);
+		assert.equal(host.querySelector('code')?.textContent, 'const x = 1;');
+	});
+
+	test('uses the same direction handling in full-document rendering', () => {
+		const host = document.createElement('div');
+		host.innerHTML = processMarkdownHtml('<h2>اردو عنوان</h2><p>English example.</p>', '/notes.md', new Set());
+		assert.equal(host.querySelector('h2')?.getAttribute('dir'), 'auto');
+		assert.equal(host.querySelector('p')?.getAttribute('dir'), 'auto');
+	});
+});

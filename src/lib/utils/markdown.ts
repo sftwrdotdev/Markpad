@@ -970,6 +970,12 @@ export function processBlockMarkup(root: Element, filePath: string): void {
 		h.classList.add("foldable-header");
 	}
 
+	// Let the browser resolve the first strong character independently for
+	// each prose block, without overriding document-authored directions.
+	for (const block of root.querySelectorAll("p, h1, h2, h3, h4, h5, h6")) {
+		if (!block.closest("[dir], pre, code, [data-math]")) block.setAttribute("dir", "auto");
+	}
+
 	// Clean up empty paragraphs that might be leftovers from blank lines
 	Array.from(root.querySelectorAll("p")).forEach((p) => {
 		if (isBlank(p.innerHTML)) {

@@ -248,6 +248,11 @@ body {
 	-webkit-user-select: text;
 }
 
+/* Auto-direction prose follows its own inline start, not the UI's alignment. */
+.markdown-body :where(p, h1, h2, h3, h4, h5, h6)[dir="auto"] {
+	text-align: start;
+}
+
 /* Every Newline Breaks the Line off: a newline in a paragraph reads as the space
    after the hidden `<br>`, as CommonMark renders it (#967). */
 .markdown-body.soft-breaks br.softbreak {
