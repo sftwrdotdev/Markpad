@@ -248,8 +248,8 @@ body {
 	-webkit-user-select: text;
 }
 
-/* Auto-direction prose follows its own inline start, not the UI's alignment. */
-.markdown-body :where(p, h1, h2, h3, h4, h5, h6)[dir="auto"] {
+/* Only prose without document-authored alignment follows its own inline start. */
+.markdown-body :where(p, h1, h2, h3, h4, h5, h6)[dir="auto"]:where([data-markpad-auto-align]) {
 	text-align: start;
 }
 

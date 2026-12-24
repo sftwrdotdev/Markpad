@@ -970,10 +970,22 @@ export function processBlockMarkup(root: Element, filePath: string): void {
 		h.classList.add("foldable-header");
 	}
 
-	// Let the browser resolve the first strong character independently for
-	// each prose block, without overriding document-authored directions.
-	for (const block of root.querySelectorAll("p, h1, h2, h3, h4, h5, h6")) {
-		if (!block.closest("[dir], pre, code, [data-math]")) block.setAttribute("dir", "auto");
+	// The browser resolves direction independently for each prose block. Keep
+	// author alignment separate: a centered RTL paragraph must stay centered.
+	for (const block of root.querySelectorAll<HTMLElement>("p, h1, h2, h3, h4, h5, h6")) {
+		if (block.closest("pre, code, [data-math]")) continue;
+		let authoredDirection = !!block.closest("[dir]");
+		let authoredAlignment = !!block.closest("[align], center, th, td");
+		for (let ancestor: Element | null = block; ancestor; ancestor = ancestor.parentElement) {
+			if (!ancestor.hasAttribute("style")) continue;
+			const style = (ancestor as HTMLElement).style;
+			if (style?.direction) authoredDirection = true;
+			if (style?.textAlign || style?.getPropertyValue("all")) authoredAlignment = true;
+		}
+		if (!authoredDirection) block.setAttribute("dir", "auto");
+		if (block.dir === "auto" && !authoredAlignment) {
+			block.setAttribute("data-markpad-auto-align", "");
+		}
 	}
 
 	// Clean up empty paragraphs that might be leftovers from blank lines

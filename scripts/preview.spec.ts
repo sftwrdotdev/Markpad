@@ -1836,6 +1836,52 @@ describe('preview text direction', () => {
 		assert.equal(host.querySelector('code')?.textContent, 'const x = 1;');
 	});
 
+	// #1171: native HTML alignment must survive automatic prose direction.
+	const authoredAlignment = [
+		'<div style="text-align:center"><p>Centered text</p></div>',
+		'<p align="center">Centered text</p>',
+		'<p style="text-align:right">Right aligned text</p>',
+		'<div style="color: red; text-align: justify"><div><p>Justified text</p></div></div>',
+		'<center><p>Centered by HTML</p></center>',
+		'<table><tbody><tr><th><p>Header cell</p></th><td align="right"><p>Right cell</p></td></tr></tbody></table>',
+		'<div style="text-align:center"><h2>Centered heading</h2><p>اردو متن</p></div>',
+		'<p dir="auto" align="right">Author direction and alignment</p>',
+		'<p style="color:red">اردو مثال</p>',
+		'<p>English text</p>',
+		'<h2>اردو عنوان</h2>',
+		'<p dir="auto">اردو متن</p>',
+	];
+
+	for (const render of [
+		['incremental preview', (host: HTMLElement) => patchPreview(host, authoredAlignment.join('\0'), '/notes.md', new Set())],
+		['full-document rendering', (host: HTMLElement) => { host.innerHTML = processMarkdownHtml(sanitizeMarkdownHtml(authoredAlignment.join('')), '/notes.md', new Set()); }],
+	] as const) {
+		test(`preserves author alignment in ${render[0]}`, () => {
+			const host = document.createElement('div');
+			render[1](host);
+
+			const blocks = [...host.querySelectorAll('p, h2')];
+			assert.equal(blocks.length, 14);
+			assert.deepEqual(blocks.map((block) => block.hasAttribute('data-markpad-auto-align')),
+				[false, false, false, false, false, false, false, false, false, false, true, true, true, true]);
+			assert.ok(blocks.every((block) => block.getAttribute('dir') === 'auto'));
+			assert.equal(host.querySelector('p[align="center"]')?.getAttribute('align'), 'center');
+			assert.equal(host.querySelector<HTMLElement>('div[style]')?.style.textAlign, 'center');
+		});
+	}
+
+	// Inline CSS direction is also document-authored, just like a dir attribute.
+	test('preserves inline and inherited CSS direction and updates changed blocks', () => {
+		const host = document.createElement('div');
+		const aligned = '<div style="text-align:center"><p>Example</p></div>';
+		patchPreview(host, '<p style="direction:rtl">English</p>\0<div style="direction:ltr"><p>اردو</p></div>\0' + aligned, '/notes.md', new Set());
+		assert.deepEqual([...host.querySelectorAll('p')].map((p) => p.getAttribute('dir')), [null, null, 'auto']);
+		assert.equal(host.querySelectorAll('[data-markpad-auto-align]').length, 0);
+
+		patchPreview(host, '<p>English</p>\0<p>اردو</p>\0<div><p>Example</p></div>', '/notes.md', new Set());
+		assert.equal(host.querySelectorAll('p[dir="auto"][data-markpad-auto-align]').length, 3);
+	});
+
 	test('uses the same direction handling in full-document rendering', () => {
 		const host = document.createElement('div');
 		host.innerHTML = processMarkdownHtml('<h2>اردو عنوان</h2><p>English example.</p>', '/notes.md', new Set());
