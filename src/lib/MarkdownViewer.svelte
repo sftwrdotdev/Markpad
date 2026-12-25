@@ -353,6 +353,8 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 	const folderShown = $derived(folderManager.root !== null && !settings.zenMode);
 	// With the tabs in a column the folder stacks into it; otherwise it takes its own side.
 	const sidebarSide = $derived(tabColumnSide ?? (folderShown ? settings.folderSide : null));
+	let sidebarCollapsed = $state(false);
+	const visibleSidebarSide = $derived(sidebarCollapsed ? null : sidebarSide);
 	let viewerWidth = $state(0);
 	// The bounds come from TOC_WIDTH_RANGE, the same object settings.setTocWidth
 	// clamps against, so the handle cannot offer a width persistence would shrink.
@@ -1938,7 +1940,10 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 
 	async function selectFolder() {
 		const selected = await open({ directory: true, multiple: false });
-		if (typeof selected === 'string') await folderManager.open(selected);
+		if (typeof selected === 'string') {
+			await folderManager.open(selected);
+			sidebarCollapsed = false;
+		}
 	}
 
 	function openFolderEntry(entry: FolderEntry, openable: boolean) {
@@ -2828,6 +2833,8 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 {:else}
 	<TitleBar
 		bind:this={titleBar}
+		sidebarExpanded={sidebarSide === null ? undefined : !sidebarCollapsed}
+		ontoggleSidebar={() => { sidebarCollapsed = !sidebarCollapsed; }}
 		{isFocused}
 		{isScrolled}
 		{currentFile}
@@ -2890,6 +2897,7 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 	{#if sidebarSide}
 		<Sidebar
 			side={sidebarSide}
+			hidden={sidebarCollapsed}
 			showOpenFiles={tabColumnSide !== null}
 			showFolder={folderShown}
 			{showHome}
@@ -2906,9 +2914,9 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 	-->
 	<div
 		class="content-area"
-		class:beside-tab-column={sidebarSide !== null}
-		style:left={sidebarSide === 'left' ? `${settings.tabColumnWidth}px` : null}
-		style:right={sidebarSide === 'right' ? `${settings.tabColumnWidth}px` : null}>
+		class:beside-tab-column={visibleSidebarSide !== null}
+		style:left={visibleSidebarSide === 'left' ? `${settings.tabColumnWidth}px` : null}
+		style:right={visibleSidebarSide === 'right' ? `${settings.tabColumnWidth}px` : null}>
 	{#if activeExternalChangeConflict && !showHome}
 		<div class="external-change-bar" role="status" style:top="{36 + paneTopChrome}px">
 			<span class="external-change-text">{t('externalChange.message', settings.language)}</span>

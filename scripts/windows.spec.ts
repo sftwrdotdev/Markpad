@@ -1266,6 +1266,34 @@ describe('window organization', () => {
 		return { view, items, labels: items.map((item) => item.textContent?.replace(/\s+/g, ' ').trim() ?? '') };
 	}
 
+	// Issue 1147: hiding the tab bar alone leaves the folder column on screen.
+	test('the sidebar toggle works from a folder-only home without changing tab visibility', async () => {
+		const { default: TitleBar } = await import('../src/lib/components/TitleBar.svelte');
+		const { runeProps } = await import('./runeProps.svelte.js');
+		const { settings } = await import('../src/lib/stores/settings.svelte.js');
+		const original = settings.showTabs;
+		const props = runeProps({
+			isFocused: true, isScrolled: false, currentFile: '', liveMode: false,
+			windowTitle: '', showHome: true, isEditing: false, theme: 'dark',
+			ontoggleHome() {}, ononpenFileLocation() {}, ontoggleLiveMode() {}, onsetViewMode() {},
+			sidebarExpanded: true as boolean | undefined,
+			ontoggleSidebar() { props.sidebarExpanded = !props.sidebarExpanded; },
+		});
+		using view = mounted(TitleBar, props);
+		const toggle = () => view.target.querySelector<HTMLButtonElement>('button[aria-label="Sidebar"]');
+		assert.equal(toggle()?.getAttribute('aria-expanded'), 'true');
+		toggle()!.click();
+		flushSync();
+		assert.equal(toggle()?.getAttribute('aria-expanded'), 'false');
+		toggle()!.click();
+		flushSync();
+		assert.equal(toggle()?.getAttribute('aria-expanded'), 'true');
+		assert.equal(settings.showTabs, original);
+		props.sidebarExpanded = undefined;
+		flushSync();
+		assert.equal(toggle(), null);
+	});
+
 	test('window organization exposes move, merge, and carry actions', async () => {
 		// Move: the tab's context menu offers every other window by name, and
 		// choosing one asks this window to move the tab there.

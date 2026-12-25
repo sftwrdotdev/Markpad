@@ -15,6 +15,7 @@
 	 */
 	let {
 		side,
+		hidden = false,
 		showOpenFiles,
 		showFolder,
 		showHome = false,
@@ -23,6 +24,7 @@
 		onopenEntry,
 	} = $props<{
 		side: 'left' | 'right';
+		hidden?: boolean;
 		showOpenFiles: boolean;
 		showFolder: boolean;
 		showHome?: boolean;
@@ -120,6 +122,7 @@
 </script>
 
 <aside
+	{hidden}
 	class="sidebar on-{side}"
 	class:tagged={tabManager.windowTag !== null}
 	class:resizing={isResizing}
@@ -196,6 +199,10 @@
 		box-sizing: border-box;
 		background: var(--color-canvas-default);
 		font-family: var(--win-font, 'Segoe UI', sans-serif);
+	}
+
+	.sidebar[hidden] {
+		display: none;
 	}
 
 	.sidebar.on-left {

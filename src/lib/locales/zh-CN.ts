@@ -184,6 +184,8 @@ export default {
         toolbarInMenu: '菜单',
         resetToolbar: '重置工具栏',
         toolbarToc: '显示/隐藏目录',
+        toolbarSidebar: '侧栏',
+        toolbarSidebarOnly: '打开文件夹或标签列时显示。',
         toolbarTabs: '显示/隐藏标签栏',
         toolbarViewSwitcher: '视图切换',
         toolbarViewModes: '预览 | 分屏 | 编辑',

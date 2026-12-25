@@ -60,6 +60,8 @@
 		theme = 'system',
 		onSetTheme,
 		onopenSettings,
+		sidebarExpanded,
+		ontoggleSidebar,
 		onfind,
 	} = $props<{
 		isFocused: boolean;
@@ -105,6 +107,8 @@
 		theme?: string;
 		onSetTheme?: (theme: string) => void;
 		onopenSettings?: () => void;
+		sidebarExpanded?: boolean;
+		ontoggleSidebar?: () => void;
 		onfind?: () => void;
 	}>();
 
@@ -221,6 +225,7 @@
 	let visibleActionIds = $derived.by(() =>
 		visibleTitlebarActionIds({
 			hasActiveTab: Boolean(tabManager.activeTab),
+			hasSidebar: sidebarExpanded !== undefined,
 			showHome,
 			currentFile,
 			isSplit: Boolean(tabManager.activeTab?.isSplit),
@@ -731,6 +736,20 @@
 						</svg>
 						<span class="action-label">{t('menu.zenMode', currentLanguage)}</span>
 						<span class="menu-shortcut">{shortcutLabel('toggle-zen-mode', modifier)}</span>
+					</button>
+				{:else if id === 'sidebar'}
+					<button
+						type="button"
+						class="title-action-btn"
+						aria-label={t('settings.toolbarSidebar', currentLanguage)}
+						aria-expanded={sidebarExpanded}
+						title={t('settings.toolbarSidebar', currentLanguage)}
+						onclick={ontoggleSidebar}>
+						<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+							<rect x="3" y="3" width="18" height="18" rx="2"></rect>
+							<path d="M9 3v18"></path>
+						</svg>
+						<span class="action-label">{t('settings.toolbarSidebar', currentLanguage)}</span>
 					</button>
 				{:else if id === 'tabs'}
 					<button
