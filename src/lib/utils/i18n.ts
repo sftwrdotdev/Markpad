@@ -245,6 +245,8 @@ const en = {
         toolbarInMenu: 'Menu',
         resetToolbar: 'Reset toolbar',
         toolbarToc: 'Show/Hide Table of Contents',
+        toolbarSidebar: 'Sidebar',
+        toolbarSidebarOnly: 'When a folder or tab column is open.',
         toolbarTabs: 'Show/Hide Tab Bar',
         toolbarViewSwitcher: 'View Switcher',
         toolbarViewModes: 'Preview | Split | Edit',
