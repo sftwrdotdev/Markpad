@@ -26,6 +26,7 @@
 - Monaco (VS Code editor) with Vim support
 - Split view, with optional line-for-line scroll sync
 - Heading completion for links, and a customisable formatting toolbar
+- Run **Paste as Markdown Table** in the editor command palette to convert a copied table or tab-separated cells. The first row becomes the header.
 - Paste an image straight into the document; drag files in to open them
 
 **Documents**
@@ -79,6 +80,14 @@ Every file below is on the [latest release](https://github.com/sftwrdotdev/Markp
 | | x86-64 | `Markpad-x.y.z-1.x86_64.rpm` | Fedora, RHEL, openSUSE |
 
 The two Windows files differ only in that one installs and one does not — `-setup.exe` puts Markpad in Program Files and the Start menu; the plain `.exe` runs from wherever you put it.
+
+For a silent Windows installation, run the `-setup.exe` installer with NSIS's case-sensitive `/S` switch (capital `S`):
+
+```powershell
+Start-Process -FilePath '.\Markpad_x.y.z_x64-setup.exe' -ArgumentList '/S' -Wait
+```
+
+Use the `arm64-setup.exe` file on ARM64 Windows. `/silent` and `/s` are not NSIS silent-install switches. The installer may still request administrator approval when Windows requires it.
 
 To keep the settings with the `.exe`, for example on a USB stick, create a folder named `MarkpadData` next to it. While that folder exists, Markpad stores everything there instead of in your user profile. Settings you already have do not move on their own: export them in Settings first and import them after.
 

@@ -1337,23 +1337,32 @@ describe('paste URL context', () => {
 		// caret in a fence, then in prose: the guard decides between the bare URL
 		// and `[label](url)`.
 		const url = 'https://example.com/a';
-		stubTauriInvoke(t, async (cmd) => (cmd === 'clipboard_read_text' ? url : null));
-		const pasteInto = async (lines: string[], line: number, column: number) => {
+		let clipboardText = url;
+		let switched = false;
+		stubTauriInvoke(t, async (cmd) => {
+			if (cmd !== 'clipboard_read_text') return null;
+			switched = true;
+			return clipboardText;
+		});
+		const pasteInto = async (lines: string[], line: number, column: number, asLinks = true, selected = '', switchTab = false) => {
+			switched = false;
 			const edits: { source: string; text: string }[] = [];
 			const selection = {
 				startLineNumber: line,
 				startColumn: column,
 				endLineNumber: line,
-				endColumn: column,
-				isEmpty: () => true,
+				endColumn: column + selected.length,
+				isEmpty: () => selected.length === 0,
+			};
+			const model = {
+				getLanguageId: () => 'markdown',
+				getValue: () => lines.join('\n'),
+				getValueInRange: () => selected,
+				getLinesContent: () => lines,
 			};
 			const editor = {
 				focus: () => {},
-				getModel: () => ({
-					getLanguageId: () => 'markdown',
-					getValue: () => lines.join('\n'),
-					getLinesContent: () => lines,
-				}),
+				getModel: () => switchTab && switched ? { ...model } : model,
 				getSelections: () => [selection],
 				pushUndoStop: () => true,
 				executeEdits: (source: string, ops: { text: string }[]) => {
@@ -1372,14 +1381,28 @@ describe('paste URL context', () => {
 				// No document path: the image branch is skipped, as for an untitled tab.
 				tabs: { activeTab: { path: undefined } },
 				settings: { imageDirectory: 'img', macosImageScaling: false },
-			});
+			}, asLinks);
 			return edits;
 		};
 
 		assert.deepEqual(await pasteInto(['```', 'const a = ', '```'], 2, 11), [{ source: 'paste-text', text: url }], 'a URL pasted in code stays bare');
+		assert.deepEqual(await pasteInto(['[text]()'], 1, 8), [{ source: 'paste-text', text: url }]);
 		assert.deepEqual(await pasteInto(['```', 'code', '```', 'prose '], 4, 7), [
 			{ source: 'paste-link', text: `[example.com/a](${url})` },
 		]);
+		// #1152: plain paste replaces a selection verbatim. Formatted paste uses it as the label.
+		clipboardText = '  www.example.com/a  ';
+		for (const selected of ['', 'Example']) {
+			assert.deepEqual(await pasteInto([selected], 1, 1, false, selected), [
+				{ source: 'paste-text', text: clipboardText },
+			]);
+			assert.deepEqual(await pasteInto([selected], 1, 1, true, selected), [
+				{ source: 'paste-link', text: `[${selected || 'example.com/a'}](http://www.example.com/a)` },
+			]);
+		}
+		assert.deepEqual(await pasteInto(['abc'], 1, 1, false, '', true), [], 'a late paste must not edit another tab');
+		clipboardText = 'see ' + url;
+		assert.deepEqual(await pasteInto(['prose'], 1, 1), [{ source: 'paste-text', text: clipboardText }]);
 	});
 
 	test('a URL pasted into prose still becomes a markdown link', () => {
@@ -1388,6 +1411,26 @@ describe('paste URL context', () => {
 		assert.equal(linkifiesAt('- a list item |'), true);
 		assert.equal(linkifiesAt('> a quoted line |'), true);
 		assert.equal(linkifiesAt('see [other link](http://a) |'), true);
+	});
+
+	test('pasting into a link or image destination inserts only the URL', () => {
+		assert.equal(linkifiesAt('[text](|)'), false);
+		assert.equal(linkifiesAt('![](|)'), false);
+		assert.equal(linkifiesAt('see [text](old|path)'), false);
+		assert.equal(linkifiesAt('[text](foo(bar)|)'), false);
+		assert.equal(linkifiesAt('[a [b]](|)'), false);
+		assert.equal(linkifiesAt('[text](|'), false);
+		assert.equal(linkifiesAt('[text](  |)'), false);
+		assert.equal(linkifiesAt('[text](foo\\)|)'), false);
+		assert.equal(linkifiesAt('see (|)'), true);
+		assert.equal(linkifiesAt('see ](|)'), true);
+		assert.equal(linkifiesAt('\\[text](|)'), true);
+		assert.equal(linkifiesAt('[text](foo(bar))|'), true);
+		assert.equal(linkifiesAt('[text](url and prose |'), true);
+		assert.equal(linkifiesAt('`[x](`|'), true);
+		assert.equal(linkifiesAt('[text](url)|'), true);
+		assert.equal(linkifiesAt('[|]'), true);
+		assert.equal(linkifiesAt('[a](foo)[|]'), true);
 	});
 
 	test('a URL pasted inside a fenced code block stays a bare URL', () => {

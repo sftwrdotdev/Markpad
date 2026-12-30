@@ -2975,6 +2975,7 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 								theme={settings.theme}
 								zoomLevel={settings.zoomLevel}
 								oncommand={runViewerCommand}
+								ontablepasteerror={() => addToast(t('toast.tablePasteFailed', settings.language), 'error')}
 								onscrollsync={handleEditorScrollSync}
 								oncursor={handleEditorCursor}
 								sharedCursor={settings.previewCursor ? viewMode.activeCursor : null} />

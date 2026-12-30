@@ -154,9 +154,11 @@ export const SETTINGS_PANES: Record<'editor' | 'preview' | 'appearance' | 'color
 			{ kind: 'toggle', id: 'editor-status-bar', labelKey: 'settings.statusBar', key: 'statusBar' },
 			// The word count is drawn in the status bar: without one it shows nothing.
 			{ kind: 'toggle', id: 'editor-word-count', labelKey: 'settings.wordCount', key: 'wordCount', inactive: (s) => !s.statusBar },
+			{ kind: 'toggle', id: 'editor-paste-urls-as-links', labelKey: 'settings.pasteUrlsAsLinks', key: 'pasteUrlsAsLinks' },
 			{ kind: 'toggle', id: 'editor-show-whitespace', labelKey: 'settings.showWhitespace', key: 'showWhitespace' },
 			{ kind: 'toggle', id: 'editor-sticky-scroll', labelKey: 'settings.stickyScroll', key: 'stickyScroll' },
 			{ kind: 'toggle', id: 'editor-word-completion', labelKey: 'settings.wordCompletion', hintKey: 'settings.wordCompletionHint', key: 'wordCompletion' },
+			{ kind: 'toggle', id: 'editor-occurrences', labelKey: 'settings.occurrencesHighlight', key: 'occurrencesHighlight' },
 			{
 				kind: 'toggle',
 				id: 'editor-line-highlight',

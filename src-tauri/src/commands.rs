@@ -939,6 +939,22 @@ pub fn clipboard_read_text() -> Result<String, String> {
     clipboard.get_text().map_err(|e| e.to_string())
 }
 
+#[tauri::command]
+#[specta::specta]
+pub async fn clipboard_read_table() -> Result<(String, String), String> {
+    blocking(|| {
+        let mut clipboard = arboard::Clipboard::new().map_err(|e| e.to_string())?;
+        // Bound both representations before passing clipboard data to the webview.
+        let html = clipboard.get().html().unwrap_or_default();
+        let text = clipboard.get_text().unwrap_or_default();
+        if html.len() > 1_048_576 || text.len() > 1_048_576 {
+            return Err("Clipboard table too large".into());
+        }
+        Ok((html, text))
+    })
+    .await
+}
+
 /// Files copied in Explorer or Finder: the clipboard holds their paths, not
 /// their pixels (#768). A path that is not valid UTF-8 is skipped, since the
 /// frontend could not hand it back to `copy_file_to_img`.

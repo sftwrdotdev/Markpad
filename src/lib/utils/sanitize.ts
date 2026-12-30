@@ -18,19 +18,10 @@ const markdownLinkExtensionPattern = MARKDOWN_LINK_EXTENSIONS
 	.map((ext) => ext.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
 	.join('|');
 
-// Widens DOMPurify's default URI allowlist in exactly two directions and no
-// others:
-//   - Windows drive paths that point at another markdown document
-//     (`C:\notes\other.md`), which the viewer opens as an internal navigation
-//     and the export rewrites to `.html`;
-//   - the `asset:` and `tauri:` schemes, which `convertFileSrc` produces for
-//     local images.
-// Everything else falls back to DOMPurify's own shape: a relative path, a
-// fragment, or one of the listed network/communication schemes. `javascript:`,
-// `data:`, `vbscript:` and friends match none of the alternatives and are
-// dropped along with the attribute that carried them.
+// Allow Markdown drive paths before testing for a URI scheme. The last
+// alternative admits relative references only when no scheme is present.
 export const ALLOWED_MARKDOWN_URI_REGEXP = new RegExp(
-	`^(?:(?:[a-z]:[^?#]*\\.(?:${markdownLinkExtensionPattern})(?:[?#].*)?$)|(?:(?:f|ht)tps?|mailto|tel|callto|sms|cid|xmpp|asset|tauri):|[^a-z]|[a-z+.\\-]+(?:[^a-z+.\\-:]|$))`,
+	`^(?:(?:[a-z]:[^?#]*\\.(?:${markdownLinkExtensionPattern})(?:[?#].*)?$)|(?:(?:f|ht)tps?|mailto|tel|callto|sms|cid|xmpp|asset|tauri):|(?![a-z][a-z0-9+.-]*:))`,
 	'i',
 );
 

@@ -2,8 +2,8 @@ import { parseFrontMatter } from './frontMatter.js';
 
 /**
  * Decides whether the caret sits in ordinary markdown prose, where pasting a
- * URL should produce `[label](url)`, or in a code / front matter region, where
- * the user wants the bare URL they copied.
+ * URL should produce `[label](url)`, or inside a link target, code or front
+ * matter, where the user wants the bare URL they copied.
  *
  * The code half of that question is answered by Monaco's own tokenizer rather
  * than by scanning the buffer for fences: `monaco.editor.tokenize()` is the
@@ -79,9 +79,34 @@ export function findTokenAtOffset(
 	return found;
 }
 
-function isCodeAtOffset(tokens: readonly PasteContextToken[], offset: number): boolean {
-	const token = findTokenAtOffset(tokens, offset);
-	return token ? isCodeToken(token) : false;
+// Monarch stops a link at the first ')' and misses unfinished links.
+// Track balanced delimiters only on the caret line, ignoring code spans.
+function inLinkDestination(prefix: string, tokens: readonly PasteContextToken[]): boolean {
+	if (!prefix.includes('](')) return false;
+	let brackets = 0;
+	let parens = 0;
+	for (let i = 0, t = 0; i < prefix.length; i++) {
+		while (tokens[t + 1]?.offset <= i) t++;
+		if (tokens[t] && isCodeToken(tokens[t])) continue;
+		const ch = prefix[i];
+		if (ch === '\\') {
+			i++;
+		} else if (parens) {
+			if (ch === '(') parens++;
+			else if (ch === ')') parens--;
+			else if (/\s/.test(ch)) parens = 0;
+		} else if (ch === '[') {
+			brackets++;
+		} else if (ch === ']' && brackets) {
+			brackets--;
+			if (prefix[i + 1] === '(') {
+				parens = 1;
+				i++;
+				while (i + 1 < prefix.length && /\s/.test(prefix[i + 1])) i++;
+			}
+		}
+	}
+	return parens > 0;
 }
 
 function countLines(text: string): number {
@@ -152,14 +177,16 @@ export function shouldLinkifyPastedUrl(context: PasteCaretContext): boolean {
 	const probe = buildPasteProbe(context.linesUpToCaret, context.column);
 	// Monarch only needs the lines above the caret to reach the right state, so
 	// the rest of the document is never tokenized.
-	const tokens = context.tokenize(probe.text);
-	return !isCodeAtOffset(tokens[probe.lineIndex] ?? [], probe.offset);
+	const tokens = context.tokenize(probe.text)[probe.lineIndex] ?? [];
+	const token = findTokenAtOffset(tokens, probe.offset);
+	if (token && isCodeToken(token)) return false;
+	return !inLinkDestination(context.linesUpToCaret[probe.lineIndex].slice(0, probe.offset), tokens);
 }
 
 /**
  * Pasting a URL only turns into `[label](url)` where markdown links mean
  * something. Inside a fenced or indented code block, inside inline code, or
- * inside YAML front matter, the user wants the bare URL they copied.
+ * inside YAML front matter or a link destination, keep the bare URL.
  *
  * The decision is taken once per paste, from the primary selection: a paste
  * is a single user action, and re-tokenizing for every cursor of a large

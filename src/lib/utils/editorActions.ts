@@ -48,6 +48,7 @@ export type EditorActionDeps = {
 	monaco: MonacoKeys;
 	isMac: boolean;
 	settings: {
+		pasteUrlsAsLinks: boolean;
 		minimap: boolean;
 		vimMode: boolean;
 		statusBar: boolean;
@@ -59,6 +60,7 @@ export type EditorActionDeps = {
 		toggleLineHighlight(): void;
 	};
 	oncommand?: (command: ViewerCommand) => void;
+	pasteUrls: (asLinks: boolean) => Promise<void>;
 	copyToClipboard: () => Promise<void>;
 	toggleInlineWrapTool: (id: InlineWrapToolId) => void;
 	toggleTagFormat: (marker: string) => void;
@@ -67,6 +69,7 @@ export type EditorActionDeps = {
 	wrapAsCodeBlock: () => void;
 	insertLink: () => void;
 	insertSimpleTable: () => void;
+	pasteTable: (editor: Monaco.editor.ICodeEditor) => Promise<void>;
 	editTable: (operation: TableOperation) => boolean;
 };
 
@@ -138,6 +141,15 @@ function builtinEditorActions(deps: EditorActionDeps, lang: LanguageCode): Monac
 			keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyC],
 			keybindingContext: "editorTextFocus",
 			run: copyToClipboard,
+		},
+
+		{
+			id: 'paste-alternate-url-format',
+			label: t('menu.pasteAlternateUrlFormat', lang),
+			keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyMod.Alt | monaco.KeyCode.KeyV],
+			precondition: '!editorReadonly',
+			keybindingContext: 'editorTextFocus && !altGraphChord',
+			run: () => deps.pasteUrls(!settings.pasteUrlsAsLinks),
 		},
 
 		{
@@ -440,6 +452,13 @@ function builtinEditorActions(deps: EditorActionDeps, lang: LanguageCode): Monac
 			],
 			keybindingContext: "!altGraphChord",
 			run: () => insertSimpleTable(),
+		},
+
+		{
+			id: 'paste-table',
+			label: t('menu.pasteTable', lang),
+			precondition: '!editorReadonly && !editorHasMultipleSelections',
+			run: deps.pasteTable,
 		},
 
 		// The rest of the table verbs. Actions rather than bare commands, so the

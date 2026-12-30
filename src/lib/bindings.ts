@@ -13,6 +13,7 @@ export const commands = {
 	 */
 	clipboardWriteImage: (pngBase64: string) => __TAURI_INVOKE<null>("clipboard_write_image", { pngBase64 }),
 	clipboardReadText: () => __TAURI_INVOKE<string>("clipboard_read_text"),
+	clipboardReadTable: () => __TAURI_INVOKE<[string, string]>("clipboard_read_table"),
 	/**
 	 *  Async so the resize and PNG encode of a screenshot-sized image run on the
 	 *  blocking pool: a sync command runs on the main thread and freezes the window.

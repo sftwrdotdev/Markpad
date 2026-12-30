@@ -74,6 +74,7 @@ export default {
         previewCodeFont: '代码字体',
         previewCodeFontSize: '代码字体大小',
         wrapColumn: '换行列',
+        pasteUrlsAsLinks: '将 URL 粘贴为 Markdown 链接',
         wordWrap: '自动换行',
         lineNumbers: '行号',
         minimap: '小地图',
@@ -253,6 +254,7 @@ export default {
         closeWindowTag: '关闭标签',
         cut: '剪切',
         copy: '复制',
+        pasteAlternateUrlFormat: '以另一种格式粘贴 URL',
         paste: '粘贴',
         selectAll: '全选',
         temporaryHighlight: '临时高亮',
@@ -298,6 +300,7 @@ export default {
         uppercase: '转换为大写',
         lowercase: '转换为小写',
         titleCase: '每个单词首字母大写',
+        pasteTable: '粘贴为 Markdown 表格',
         insertTable: '插入表格',
         foldAll: '全部折叠',
         unfoldAll: '全部展开',
@@ -343,6 +346,7 @@ export default {
         wholeWord: '全词匹配'
     },
     toast: {
+        tablePasteFailed: '无法粘贴表格。请复制较小的矩形表格，且不要包含合并单元格。',
         recoveryFailed: '无法保留未保存的更改。',
         imageSavedSuccessfully: '图片保存成功',
         failedToSaveImage: '保存图片失败',

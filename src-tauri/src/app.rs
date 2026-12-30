@@ -103,6 +103,7 @@ fn bindings_builder() -> tauri_specta::Builder<tauri::Wry> {
             commands::clipboard_write_text,
             commands::clipboard_write_image,
             commands::clipboard_read_text,
+            commands::clipboard_read_table,
             commands::clipboard_read_image,
             commands::clipboard_read_file_list,
             commands::open_markdown_preview,
