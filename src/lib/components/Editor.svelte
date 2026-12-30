@@ -40,6 +40,8 @@
 		lineCoordinates,
 		type BufferLine,
 	} from '../utils/lineCoordinates.js';
+	import { commands } from '../bindings.js';
+	import { createTablePaste } from '../utils/pasteTable.js';
 	import { editorActions } from '../utils/editorActions.js';
 	import * as editorClipboard from '../utils/editorClipboard.js';
 	import { localizedEditorActions } from '../utils/editorLocalizedActions.svelte.js';
@@ -69,6 +71,7 @@
 		value,
 		language = "markdown",
 		oncommand,
+		ontablepasteerror,
 		onscrollsync,
 		oncursor,
 		sharedCursor = null,
@@ -88,6 +91,7 @@
 		 * menu use, so a chord means the same thing with the caret in here.
 		 */
 		oncommand?: (command: ViewerCommand) => void;
+		ontablepasteerror: () => void;
 		onscrollsync?: (position: ScrollSyncPosition) => void;
 		/** Where the cursor is, whenever it moves and once on mount. `column` is Monaco's, 1-based. */
 		oncursor?: (line: BufferLine, column: number) => void;
@@ -367,6 +371,7 @@
 	// utils/editorEdits.ts.
 	const wrapAsCodeBlock = () => editorEdits.wrapAsCodeBlock(editor);
 	const insertLink = () => editorEdits.insertLink(editor);
+	const pasteTable = createTablePaste(commands.clipboardReadTable, () => ontablepasteerror());
 
 	/**
 	 * Every action whose label comes from `t()`, rebuilt when the UI language
@@ -391,6 +396,7 @@
 				wrapAsCodeBlock,
 				insertLink,
 				insertSimpleTable,
+				pasteTable,
 				editTable,
 			},
 			lang,

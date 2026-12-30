@@ -366,6 +366,7 @@ const en = {
         uppercase: 'Convert to Uppercase',
         lowercase: 'Convert to Lowercase',
         titleCase: 'Convert to Title Case',
+        pasteTable: 'Paste as Markdown Table',
         insertTable: 'Insert Table',
         foldAll: 'Fold All',
         unfoldAll: 'Unfold All',
@@ -411,6 +412,7 @@ const en = {
         wholeWord: 'Match whole word'
     },
     toast: {
+        tablePasteFailed: 'Could not paste a table. Copy a small, rectangular table without merged cells.',
         recoveryFailed: 'Could not keep unsaved changes.',
         imageSavedSuccessfully: 'Image saved successfully',
         failedToSaveImage: 'Failed to save image',

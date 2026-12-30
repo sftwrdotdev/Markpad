@@ -298,6 +298,7 @@ export default {
         uppercase: '转换为大写',
         lowercase: '转换为小写',
         titleCase: '每个单词首字母大写',
+        pasteTable: '粘贴为 Markdown 表格',
         insertTable: '插入表格',
         foldAll: '全部折叠',
         unfoldAll: '全部展开',
@@ -343,6 +344,7 @@ export default {
         wholeWord: '全词匹配'
     },
     toast: {
+        tablePasteFailed: '无法粘贴表格。请复制较小的矩形表格，且不要包含合并单元格。',
         recoveryFailed: '无法保留未保存的更改。',
         imageSavedSuccessfully: '图片保存成功',
         failedToSaveImage: '保存图片失败',
