@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { convertFileSrc } from '@tauri-apps/api/core';
 	import { commands, events, type Appearance } from './bindings.js';
 	import { emitToWindow, type WindowEventName } from './windowEvents.js';
 	import type { EventCallback } from '@tauri-apps/api/event';
@@ -33,7 +32,7 @@ import { createColdEnrichmentRestore } from './sessions/coldEnrichmentRestore.js
 	import { exportAsHtml as _exportHtml, exportAsPdf as _exportPdf } from './utils/export';
 	import { askToOpenExportedFile } from './utils/openExportedFile.js';
 	import { isHomePath, showsHomeScreen } from './utils/homeTab.js';
-	import { handleCopy as handlePreviewCopy } from './utils/previewCopy.js';
+	import { copyableFlavours, handleCopy as handlePreviewCopy } from './utils/previewCopy.js';
 	import { hasExportableDocument } from './utils/tabFileActions.js';
 	import { editorLanguageFor } from './utils/editorLanguage.js';
 	import { editorFoldingWidth, editorReadOnly } from './utils/editorOptions.js';
@@ -65,7 +64,7 @@ import {
 	toggleFoldRecursive,
 	type FoldHost,
 } from './utils/foldState.js';
-import { dropPaneFor, dropZoneLabel, handleDrop } from './utils/fileDrop.js';
+import { dropZoneLabel, handleDrop } from './utils/fileDrop.js';
 import { headingSlug, headingText, referenceForTab } from './utils/headingReference.js';
 import {
 	measureAnchorBox,
@@ -77,6 +76,22 @@ import {
 } from './utils/previewAnchor.js';
 import { pointAtSource, sourceAtPoint, type SourceLineReader } from './utils/previewCursor.js';
 import { annotationOf, hitAt, occurrenceRanges, overlapping, rangeOf, type Annotation } from './utils/previewAnnotations.js';
+import {
+	applySingleLineDomDelete,
+	applySingleLineDomInsert,
+	codeBlockStartLine,
+	computePreviewEdit,
+	computeRawPreviewEdit,
+	previewHistoryAction,
+	PreviewUndoHistory,
+	restoreCaretForRaw,
+	selectAllTarget,
+	setNonEditablePreviewWidgets,
+	shiftExpandedCodeLines,
+	sourceRangeFromDomRange,
+	type PreviewCaret,
+	type PreviewEditIntent,
+} from './utils/previewEdit.js';
 import {
 	asRendererLine,
 	lineCoordinates,
@@ -153,33 +168,42 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 	let recentFiles = $state<string[]>([]);
 	const recentFileList = createRecentFiles((files) => (recentFiles = files));
 	let isFocused = $state(true);
-	
+
 	let markdownBody: HTMLElement | null = $state(null);
 	let layoutContainerEl: HTMLElement | null = $state(null);
-	/**
-	 * One host per tab, holding that tab's rendered document. `previewPatch.ts`
-	 * owns their children, not Svelte: an `{@html}` here would rebuild the
-	 * article on every keystroke.
-	 *
-	 * One per tab so a tab switch patches nothing: the host still holds that
-	 * document, so no nodes are replaced or re-enriched.
-	 *
-	 * Only the active host is patched or observed. A hidden host is
-	 * `display: none`, so everything in it measures 0, and `updateFoldHeights`
-	 * would write that into `--fold-content-height` and collapse its folds. A
-	 * background tab catches up when it is next shown.
-	 */
 	let previewHosts = $state<Record<string, HTMLElement | null>>({});
-	// Filled by `exportAsPdf` for the duration of a print and emptied again;
-	// `@media print` reveals it and hides everything else under `#app`.
 	let printRootEl = $state<HTMLElement | null>(null);
 
 	let previewBlocks = $derived(
 		tabManager.activeTabId ? (previewHosts[tabManager.activeTabId] ?? null) : null,
 	);
 	const foldLayout: { current: FoldLayoutObservation | null } = { current: null };
-	
-	let editorPane = $state<{ 
+
+	// Per-tab expanded fenced code block lines (1-based renderer lines) and undo/redo history for inline preview editing.
+	const expandedCodeLinesByTab = new Map<string, Set<number>>();
+	const previewUndo = new PreviewUndoHistory();
+	let previewComposing = false;
+	let previewComposition: { tabId: string; raw: string; range: Range | null; caret: PreviewCaret | null } | null = null;
+
+	function activeExpandedCodeLines(tabId: string | null | undefined = tabManager.activeTabId): Set<number> {
+		if (!tabId) return new Set();
+		let set = expandedCodeLinesByTab.get(tabId);
+		if (!set) {
+			set = new Set();
+			expandedCodeLinesByTab.set(tabId, set);
+		}
+		return set;
+	}
+
+	function setCodeBlockExpanded(startLine: number, expanded: boolean) {
+		const tabId = tabManager.activeTabId;
+		if (!tabId) return;
+		const set = activeExpandedCodeLines(tabId);
+		if (expanded) set.add(startLine);
+		else set.delete(startLine);
+	}
+
+	let editorPane = $state<{
 		syncScrollToPosition: (position: ScrollSyncPosition, options?: { cursorIntoView?: boolean }) => void;
 		setCursor: (line: number, column: number) => void;
 		scrollSyncPosition: () => ScrollSyncPosition | null;
@@ -194,17 +218,11 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 		revealSourceRange: (startLine: number, endLine: number) => void;
 		triggerFind: () => void;
 		flushPositionTo: (tabId: string) => void;
-		// The three the editor's context menu runs, which are the three its
-		// keyboard shortcuts run (#207).
 		cutToClipboard: () => Promise<void>;
 		copyToClipboard: () => Promise<void>;
 		pasteFromClipboard: () => Promise<void>;
 	} | null>(null);
-	// Auto-Reload, remembered across windows and restarts (see `settings.liveMode`).
 	const liveMode = $derived(settings.liveMode);
-
-	// One decision, asked by the four jumps below and handed to `FindBar` and
-	// `Editor` for theirs. See `utils/motion.ts`.
 	const jumpBehavior = $derived(jumpScrollBehavior(settings.animateJumpScroll));
 
 	let findOpen = $state(false);
@@ -215,9 +233,6 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 		setQuery: (value: string) => void;
 	} | null>(null);
 
-	// Decide where Cmd/Ctrl+F should land based on what's visible and where
-	// focus is. The in-window shortcut remains the canonical route on every
-	// platform.
 	function triggerFindAction() {
 		const active = document.activeElement as Node | null;
 		const editorHasFocus = !!editorPaneEl && !!active && editorPaneEl.contains(active);
@@ -226,7 +241,6 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 			editorPane?.triggerFind?.();
 		} else if (markdownBody) {
 			seedFindBar(findBar, window.getSelection(), markdownBody);
-			// Focus explicitly: `findOpen = true` is a no-op once open.
 			findOpen = true;
 			findBar?.focusInput();
 		}
@@ -236,11 +250,6 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 	let dragTarget = $state<'editor' | 'preview' | null>(null);
 	let dragPaths = $state<string[]>([]);
 
-	/**
-	 * The reference for a heading of THIS document, in the spelling this
-	 * document is written in. See `headingReference.ts` — the inference falls
-	 * back to what the menu has always produced.
-	 */
 	function copyHeadingReference(text: string, slug: string) {
 		commands.clipboardWriteText(referenceForTab(text, slug, tabManager.activeTab));
 	}
@@ -263,28 +272,10 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 		toasts = toasts.filter((toast) => toast.id !== id);
 	}
 
-	// --- Auto-save bookkeeping (see saveContent + auto-save $effect below) ---
-	// Per-tab debounce timers so switching tabs cannot kill another tab's pending save.
 	const autoSaveTimers = new Map<string, ReturnType<typeof setTimeout>>();
-	// Per-tab last-seen rawContent value, used by the auto-save effect to
-	// detect which tab actually changed in this run. JS string `===` is a
-	// value compare, so any edit yields a different value — including
-	// same-length ones (overwriting characters, formatting toggles) that
-	// a length-based tick would miss.
 	const lastContentRefByTab = new Map<string, string>();
 	const AUTO_SAVE_DEBOUNCE_MS = 1500;
 
-	// Cancel a pending auto-save for a tab. Call this only on paths that
-	// COMMIT to a save or discard outcome — never before showing a modal,
-	// because if the user picks Cancel, the timer is gone forever and
-	// background auto-save is silently disabled for that tab until the
-	// next keystroke.
-	//
-	// The *save* half is no longer a call-site duty: `saveContent` cancels the
-	// tab's timer itself, past the point where it can still bail out. Only the
-	// discard path still calls this directly, because nothing saves on its
-	// behalf. Do not re-add a cancel before a `saveContent` — it is redundant,
-	// and reintroduces the question of whether every new entry point remembered.
 	function cancelPendingAutoSave(tabId: string) {
 		const t = autoSaveTimers.get(tabId);
 		if (t) {
@@ -294,29 +285,16 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 	}
 
 	let zoomData = $state<{ src?: string; html?: string } | null>(null);
-
-	// What a document with no tab behind it has folded. Never written to — every
-	// write goes through `foldHost.setFolds`, which needs an active tab.
 	const NO_FOLD_OVERRIDES = new Set<string>();
 
 	let activeTab = $derived(tabManager.activeTab);
-	// Fold state belongs to the document, so it lives on the tab (see
-	// `Tab.foldOverrides`). Reading it through a derived is what makes a tab
-	// switch swap the whole set: the preview render, the table of contents and
-	// find all see the folds of the document on screen and no other document's.
 	let foldOverrides = $derived(activeTab?.foldOverrides ?? NO_FOLD_OVERRIDES);
 	let isEditing = $derived(activeTab?.isEditing ?? false);
 	let rawContent = $derived(activeTab?.rawContent ?? '');
 	let isSplit = $derived(activeTab?.isSplit ?? false);
-	/**
-	 * Is there an editor on screen? The two flags are independent — split
-	 * view is `isSplit` alone when entered from reading mode — so anything
-	 * that hands the reader over to the editor has to ask both. The outline
-	 * asked only `isEditing`, and a click on it in split view moved the
-	 * preview but not the editor beside it (#744).
-	 */
 	let hasEditorPane = $derived(isEditing || isSplit);
 	let hasPreviewPane = $derived(previewPaneShown(isEditing, isSplit));
+	let canEditPreview = $derived(!isEditing && !!activeTab && !activeTab.isTruncated);
 	const previewCounts = followPreviewCounts(
 		() => rawContent,
 		() => tabManager.activeTabId,
@@ -329,7 +307,6 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 	let frontMatterCollapsedByKey = $state<Record<string, boolean>>({});
 	const frontMatterFields = new FrontMatterFieldState(() => frontMatterPanelKey);
 	let isFrontMatterCollapsed = $derived(frontMatterCollapsedByKey[frontMatterPanelKey] ?? true);
-	// An untitled tab is Markdown until saved under another name; see `editorLanguageFor`.
 	let isMarkdown = $derived(currentFile === '' || hasMarkdownLinkExtension(currentFile));
 	let editorLanguage = $derived(editorLanguageFor(currentFile));
 	let htmlContent = $derived(tabManager.activeTab?.content ?? '');
@@ -344,56 +321,24 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 	let isAtBottom = $state(false);
 
 	let showHome = $state(false);
-	// Which side the tab column is on, or null while the tabs are across the
-	// title bar or hidden (#884). Zen mode clears `showTabs`, so it hides the
-	// column through the same switch it uses for the strip, and hides the folder too.
 	const tabColumnSide = $derived(
 		tabManager.tabs.length > 0 && settings.tabPlacement !== 'top' ? settings.tabPlacement : null,
 	);
 	const folderShown = $derived(folderManager.root !== null && !settings.zenMode);
-	// With the tabs in a column the folder stacks into it; otherwise it takes its own side.
 	const sidebarSide = $derived(tabColumnSide ?? (folderShown ? settings.folderSide : null));
 	const visibleSidebarSide = $derived(folderManager.sidebarHidden ? null : sidebarSide);
 	let viewerWidth = $state(0);
-	// The bounds come from TOC_WIDTH_RANGE, the same object settings.setTocWidth
-	// clamps against, so the handle cannot offer a width persistence would shrink.
-	// The keyboard increment stays local: TOC_WIDTH_RANGE.step is 1, the spin-button
-	// granularity of the numeric settings input, and arrow keys move the splitter 16px.
 	const TOC_RESIZE_STEP = 16;
 	let isTocResizing = $state(false);
 	let tocWrapperEl = $state<HTMLElement | null>(null);
 	let tocToggleEl = $state<HTMLElement | null>(null);
 
-	/*
-	 * How tall the editor toolbar currently is, measured rather than assumed.
-	 *
-	 * The floating table-of-contents toggle is absolutely positioned against
-	 * `.layout-container`, and its `top` used to be the literal 48px — the 36px
-	 * title bar plus a 12px inset. That is the right answer only in preview,
-	 * where the title bar is the whole of the chrome above the document. In edit
-	 * mode the toolbar occupies exactly that strip, so the toggle landed on top
-	 * of its first button.
-	 *
-	 * Reading the height keeps one answer to "where does the chrome end": the
-	 * toolbar's own layout. A second literal here would have to be re-derived
-	 * every time its padding, border or font changed, and nothing would fail
-	 * when it was not — the toggle would just start overlapping again.
-	 *
-	 * The `{#if}` around the toolbar is mirrored rather than the height: a
-	 * `clientHeight` binding keeps its last value when the element it measured
-	 * goes away, so the toggle would stay pushed down after the toolbar was
-	 * hidden or the tab returned to preview.
-	 */
 	let editorToolbarHeight = $state(0);
 	let paneTopChrome = $derived(
 		hasEditorPane && settings.showEditorToolbar ? editorToolbarHeight : 0,
 	);
 	let previewAppearance = $derived(previewAppearanceFrom(settings));
-	// Content zoom by font size, as Zed and JetBrains do it: nothing on screen carries a CSS zoom (#1071).
 	let contentZoom = $derived(settings.zoomLevel / 100);
-	// A zoom step reflows the preview under a scrollTop that stays put. CSS zoom used to
-	// scale that offset with the text; now the line at the top is taken before the
-	// reflow and put back after it, where WebKit has no scroll anchoring to do it.
 	let lineBeforeZoom: ScrollSyncPosition | null = null;
 	$effect.pre(() => {
 		void contentZoom;
@@ -406,8 +351,6 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 		const line = lineBeforeZoom;
 		lineBeforeZoom = null;
 		if (!line) return;
-		// The fold wrappers are still pinned to heights measured at the old size; placed
-		// before they re-measure, the line drifted a paragraph up per step.
 		foldLayout.current?.measureNow();
 		scrollPreviewToSyncPosition(line);
 	});
@@ -426,18 +369,11 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 	);
 	let editorFoldingPx = $derived(editorFoldingWidth(settings.editorFontSize * (settings.zoomLevel / 100)));
 
-	/**
-	 * Reaching past a floating outline to touch what it is covering is a request
-	 * for it to move. Only while it IS covering something: pinned it is a
-	 * sidebar, and one sitting in the margin is not in anybody's way.
-	 */
 	$effect(() => {
 		if (!settings.showToc || !tocAutoCollapses(() => isOverhanging, settings.pinnedToc)) return;
 		const dismiss = (e: PointerEvent) => {
 			if (dismissesToc(e.target as Node | null, tocWrapperEl, tocToggleEl)) settings.showToc = false;
 		};
-		// Capture, so a handler that stops propagation on its way up cannot leave
-		// the outline stranded over the text.
 		window.addEventListener('pointerdown', dismiss, { passive: true, capture: true });
 		return () => window.removeEventListener('pointerdown', dismiss, { capture: true });
 	});
@@ -452,22 +388,9 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 	import { themeColorKey } from './utils/themeColorSlots.js';
 
 	onMount(() => {
-		// Clear the forced background color from app.html
 		document.documentElement.style.removeProperty('background-color');
 	});
 
-	/**
-	 * What Rust should paint the next window's background before any webview
-	 * exists — the appearance, not the theme.
-	 *
-	 * `theme.txt` is read in exactly one place (`app.rs`, at window creation) and
-	 * for exactly one purpose, and its vocabulary there is "dark", "light" and
-	 * "anything else means ask the OS". A `vscode:` name fell into that last
-	 * branch, so choosing a dark VS Code theme on a light desktop flashed a white
-	 * window on every launch. Whether such a theme is dark is knowable only after
-	 * its JSON has been parsed — which happens here — so the resolved answer is
-	 * what gets stored, instead of a name Rust would have to learn to parse.
-	 */
 	function saveStartupAppearance(appearance: Appearance) {
 		commands.saveTheme(appearance).catch(console.error);
 	}
@@ -490,9 +413,6 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 		headings: [settings.headingColor1, settings.headingColor2, settings.headingColor3, settings.headingColor4, settings.headingColor5, settings.headingColor6],
 	}));
 
-	// The gutters are drawn by the enrichment pass, so a toggle needs one more
-	// whole-article pass. The first run is skipped: the first enrichment of each
-	// host already reads the setting.
 	let appliedLineNumbers = settings.codeLineNumbers;
 	$effect(() => {
 		const on = settings.codeLineNumbers;
@@ -522,9 +442,6 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 		return modalState.ask(message, options);
 	}
 
-	// window.prompt() is a silent no-op inside the webview (wry does not
-	// implement the native JS dialogs), so text input goes through our own
-	// modal. Resolves with the entered string, or null on cancel.
 	let promptModal = $state<{
 		show: boolean;
 		title: string;
@@ -550,9 +467,6 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 		promptModal.show = false;
 	}
 
-	// How long a window waits for `windows-restored` before asking anyway: a
-	// reopened window that never finishes loading would otherwise hold back
-	// every file opened from outside.
 	const RESTORE_WAIT_MS = 10_000;
 
 	const openFilePicker = createOpenFilePicker({
@@ -610,9 +524,6 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 
 	const RESTORE_IN_PROGRESS_KEY = 'markpad-window-restore-in-progress';
 
-	// Each window persists and restores its own snapshot, keyed by its label.
-	// Windows are equal: whichever starts first reopens the others of the last
-	// session under the labels they had.
 	let recoveryReady = $state(false);
 	let recoveryErrorShown = false;
 	function reportRecoveryError(error: unknown) {
@@ -630,32 +541,23 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 	$effect(() => {
 		if (!recoveryReady) return;
 		if (!settings.persistOpenEditors) return void unsavedRecovery.update('[]');
-		// The snapshot is built later, outside this effect, so its inputs are
-		// read here: only what it keeps, so scrolling does not mark it stale.
 		for (const tab of tabManager.tabs) void [tab.path, tab.isDirty, tab.rawContent, tab.originalContent, tab.encoding];
 		unsavedRecovery.update(() => recoverySnapshot(tabManager.tabs));
 	});
 
-	// Startup, setting on. Without it nothing is read, written or removed.
-	// Rust hands over this window's own backup and any orphan no other window
-	// has taken (see `claim_unsaved_recovery`).
 	async function restoreUnsavedChanges() {
 		try {
 			const records = await commands.claimUnsavedRecovery();
 			const consumed = restoreRecords(tabManager, records, appWindow.label, reportRecoveryError);
-			// Publish the new owner before removing stale window copies.
 			await commands.saveUnsavedRecovery(recoverySnapshot(tabManager.tabs));
 			await commands.clearUnsavedRecovery(consumed);
 			for (const id of await documentSession.dirtyTabsChangedOnDisk()) noteExternalChangeConflict(id);
 			recoveryReady = true;
 		} catch (error) {
-			// Not ready: nothing overwrites the record, and close asks as usual.
 			reportRecoveryError(error);
 		}
 	}
 
-	// The snapshot: window shape only, never document content. `folderRoot`
-	// rides along so each window gets its own folder back.
 	const windowStateJson = () => tabManager.serializeState({ folderRoot: folderManager.root });
 	let restoredFolder: string | null = null;
 
@@ -693,10 +595,6 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 			addToast(`${message}: ${String(error)}`, 'error');
 		},
 		onWarning: (message, error) => console.warn(message, error),
-		// The console line above says the same thing in more detail, but in a
-		// packaged build nobody can open that console: the recovery mechanism
-		// was diagnosing itself and writing the answer where no one could read
-		// it. A document missing its content needs an explanation on screen.
 		onInterrupted: ({ deferredPath }) =>
 			addToast(
 				deferredPath
@@ -711,20 +609,12 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 		session: windowSession,
 	});
 
-	// The session is recorded as it changes, so a crash or kill brings this
-	// window back as it was. Tracks the window's shape only: which tabs, in
-	// what order, which is active, how each is viewed, the tag and the folder.
-	// Scroll and editor position are not tracked, so scrolling writes nothing;
-	// they are written with the next tracked change and at every checkpoint
-	// (focus loss, hide, close, quit).
 	$effect(() => {
 		for (const tab of tabManager.tabs) {
 			void [tab.id, tab.path, tab.title, tab.isEditing, tab.isSplit, tab.splitRatio, tab.isScrollSynced];
 		}
 		const tag = tabManager.windowTag;
 		void [tabManager.activeTabId, tag?.name, tag?.color, tag?.pinned, folderManager.root];
-		// Not `serializeState`: its editor flush is only sound when no tab
-		// switch is under way, and this runs on one.
 		windowSession.record(untrack(windowStateJson));
 	});
 
@@ -747,10 +637,6 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 		await refreshPinnedTags();
 	}
 
-	// The template's HomePage gate: an empty window or the home tab shows Home
-	// without `showHome`, which is the cold-start case.
-	// Reading the window tag re-runs this when the title bar pins or unpins it.
-	// The pin's IPC is sent first and sync commands run in order, so the list sees it.
 	$effect(() => {
 		void tabManager.windowTag?.pinned;
 		if (showsHomeScreen(() => tabManager.activeTab, showHome)) refreshPinnedTags().catch(console.error);
@@ -780,12 +666,6 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 		},
 		onDiskChangedUnderSave: (id) => externalChange.noteExternalChangeConflict(id),
 		cancelPendingAutoSave,
-		// Two questions, one dialog. With the file untouched, Save means "write
-		// what I typed" and the ordinary wording is right. With the disk moved
-		// under the buffer, Save means "overwrite what somebody else wrote", and
-		// saying "you have unsaved changes" would hide the half that matters.
-		// The changed-on-disk sentence is the same one the conflict bar uses,
-		// because it is the same news.
 		askClose: (title, diskMoved) =>
 			askCustom(
 				diskMoved
@@ -799,8 +679,6 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 			),
 		onCloseSaveNewerEdits: () => addToast(t('toast.savedNewerEdits', settings.language), 'info'),
 		onCloseAutoSaveFailed: () => addToast(t('toast.autoSaveFailed', settings.language), 'error'),
-		// Not an error: the copy is the way out of a partial buffer, and it was
-		// written. What the reader needs is to know where it stops.
 		onPartialCopySaved: () => addToast(t('toast.partialCopySaved', settings.language), 'info'),
 	});
 
@@ -861,25 +739,12 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 		handleEditorScrollSync,
 		followPreviewScroll,
 		syncEditorToPreviewScroll,
-		toggleEdit,
 		toggleEditView,
 		editSourceRangeAt,
 		toggleSplitView,
 		setViewMode,
 	} = viewMode;
 
-	// Persisted through Rust, not localStorage: setItem is an async message
-	// to the WebKit storage process that dies in transit when the last
-	// window's close ends the process (reproduced in QA as "close secondary
-	// first, then main → snapshot gone"). An awaited invoke keeps the close
-	// handler — and the process — alive until the bytes are on disk. The
-	// localStorage keys are read once for migration and removed after the
-	// first successful Rust write; a downgraded build then starts
-	// a fresh session instead of misreading anything.
-	//
-	// `remember` false: this window closed on its own while others stay, so it
-	// is forgotten — even with restore off, or a later quit with it back on
-	// would reopen it from a stale snapshot.
 	async function persistWindowState(remember: boolean) {
 		if (!remember) await windowSession.persistState(false);
 		else if (settings.restoreStateOnReopen) await windowSession.persistState(true);
@@ -915,15 +780,6 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 		mergeSelfInto,
 	} = windowExit;
 
-	/**
-	 * A tab switch must not animate. Switching to a tab in another mode changes
-	 * the values a mode toggle changes, so the outline's shadow and the toggle
-	 * button's position would transition. Add `tab-switching` (transitions off,
-	 * see styles.css), force a style recompute, remove it: the new values commit
-	 * without animating. It must happen here, before the browser recomputes
-	 * style; a `class:` directive would land a flush too late. The pane slide
-	 * skips tab switches itself.
-	 */
 	$effect(() => {
 		const _ = tabManager.activeTabId;
 		const container = untrack(() => layoutContainerEl);
@@ -932,12 +788,6 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 		findOpen = false;
 	});
 
-	/*
-	 * A view mode switch slides its panes; `utils/paneSlide.ts` says how. The
-	 * boxes and the editor's content are read before the DOM update, the slide
-	 * starts after it. A tab switch is not a mode switch and does not slide
-	 * (see the effect above).
-	 */
 	const paneSlider = createPaneSlider();
 	let panesShown: { tabId: string | null; shown: PanesShown } | null = null;
 
@@ -967,23 +817,6 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 		(tabId) => externalChange.catchUpOnShow(tabId, liveMode),
 	);
 
-	// The preview and the export run the same filter in opposite orders, on
-	// purpose. The export sanitizes the renderer output first and processes
-	// afterwards, because the bytes it writes are read by another program and
-	// running the filter over Markpad's own generated markup would let a future
-	// tightening of the policy silently delete parts of the exported file; the
-	// exported document carries a CSP as the second line of defence.
-	//
-	// The preview has no second line: what it produces becomes nodes in the live
-	// application document, so the filter runs last. `tab.content` holds the
-	// renderer's own output, split into top-level blocks, and the patch effect
-	// hands it to `patchPreview`, which processes and sanitizes only the blocks
-	// that changed and moves DOMPurify's own nodes into the article. No
-	// parse/serialize round trip happens after the sanitizer has had its say.
-	//
-	// The document's path and folds are read when the patch runs, from the tab
-	// on screen, which is the document being patched: a navigation has already
-	// moved the tab to the new file and cleared its folds by then.
 	async function renderMarkdownPreview(raw: string) {
 		const body = getMarkdownBodyWithoutFrontMatter(raw);
 		return stampImageGeneration(await commands.renderMarkdown(body, true));
@@ -993,10 +826,6 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 		const rendered = await renderMarkdownPreview(tab.rawContent);
 		tabManager.updateTabContent(tab.id, rendered);
 		tab.previewedRawContent = tab.rawContent;
-		// The patch effect turns the new `tab.content` into DOM and enriches what
-		// it changed, so this only has to wait for the flush. It used to call
-		// `renderRichContent()` here as well, over the whole article — a second
-		// pass that now competes with the first one for the same nodes.
 		await tick();
 	}
 
@@ -1023,7 +852,6 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 		frontMatterFields.clearEditError(field);
 	}
 
-	// `nextValue` runs inside the try so a parse error lands on the field.
 	async function applyFrontMatter(tab: Tab, field: FrontMatterField, nextValue: () => unknown) {
 		try {
 			const nextRaw = updateFrontMatterField(tab.rawContent, field.key, nextValue());
@@ -1154,16 +982,6 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 		});
 	}
 
-	/**
-	 * The preview half of the shared renderer: same function the HTML export
-	 * calls, pointed at the live preview element and given the copy-to-clipboard
-	 * behaviour an exported file cannot have.
-	 *
-	 * `roots` is what the block patch just inserted. Omitting it means the whole
-	 * article, which is what a theme change (Mermaid bakes its colours into the
-	 * SVG) and the pre-export refresh need; passing it is what makes a keystroke
-	 * typeset one paragraph.
-	 */
 	async function renderRichContent(roots?: HTMLElement[]) {
 		if (!markdownBody) return;
 		const targets = roots ?? [markdownBody];
@@ -1172,8 +990,10 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 		await renderRichContentInto({
 			roots: targets,
 			mermaidTheme: currentMermaidTheme(),
-			// Untracked: this runs inside the patch effect, which a toggle must not re-run.
 			lineNumbers: untrack(() => settings.codeLineNumbers),
+			collapseCodeBlocks: true,
+			expandedCodeLines: untrack(() => activeExpandedCodeLines()),
+			onCodeBlockToggle: (startLine, expanded) => setCodeBlockExpanded(startLine, expanded),
 			onCopyCode: (code, label) => {
 				commands.clipboardWriteText(code.replace(/\n$/, ''))
 					.then(() => flashCopiedLabel(label))
@@ -1185,29 +1005,7 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 		});
 	}
 
-	/**
-	 * The one place a rendered document becomes preview DOM: patch, then enrich
-	 * only what the patch inserted.
-	 *
-	 * Cold start: the rich-content libraries a document needs are imported by
-	 * its first enrichment, which lands after the first patch, so that one
-	 * restores the reading position again, because KaTeX and Mermaid can push
-	 * the anchor down by hundreds of pixels.
-	 */
 	const previewPatch = followPreviewPatch(() => previewBlocks, () => htmlContent, (host, htmlContent) => {
-		// This document is injected into the app's own document, so it runs the
-		// same policy the export runs — the one place a document is untrusted
-		// must not have its own private copy of the rules. The preview used to
-		// inline a duplicate of the URI pattern and nothing else, which left a
-		// `style` tag (on DOMPurify's default allowlist, CSS unfiltered) live
-		// inside the app's document: an author stylesheet is not scoped to the
-		// article, so it could hide the title bar and beacon out through
-		// `background-image: url(https://…)`, neither of which the app CSP blocks
-		// (`style-src 'unsafe-inline'`, `img-src … https:`). See
-		// ./utils/sanitize.ts for the policy itself, and renderMarkdownPreview
-		// for why this path sanitizes last.
-		//
-		// Untracked inside patchHost: a fold toggle or a rename is not a new document.
 		const patch = patchHost(
 			host,
 			htmlContent,
@@ -1217,7 +1015,7 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 			},
 			(scope) => foldLayout.current?.observe(scope),
 		);
-		// A host's first enrichment is the cold start above: see `coldRestore`.
+		for (const block of patch.inserted) setNonEditablePreviewWidgets(block);
 		coldRestore.afterEnrichment(host, patch.inserted.length, renderRichContent(patch.inserted));
 	});
 
@@ -1230,13 +1028,8 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 		restore: (body, tab) => restorePreviewReadingPosition(body, tab, getPreviewScrollMax(body), measurePreviewBox),
 	});
 
-	// A hidden host is not observed: its boxes measure 0 (see `previewHosts`).
 	followFoldLayout(foldLayout, () => previewBlocks, () => hasPreviewPane);
 
-	// Re-apply find highlights after a render. The patch only replaces the blocks
-	// that changed, so most highlights now survive on their own nodes — but the
-	// ones inside a replaced block do not, and without this they vanish until the
-	// user re-types in the find bar.
 	$effect(() => {
 		const _ = htmlContent;
 		if (!findOpen || !findBar) return;
@@ -1244,27 +1037,13 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 	});
 
 	$effect(() => {
-		// Depend on the ID and body existence to trigger restore
 		const id = tabManager.activeTabId;
 		const body = markdownBody;
-		// ...and on WHICH DOCUMENT that tab holds. Following a link, and
-		// back/forward, keep the tab and swap the document under it, and
-		// `clearReadingPosition` puts the tab at the top of the new one. This
-		// effect is the only thing that moves the preview to a tab's recorded
-		// position, so without this dependency that reset reaches nothing: the
-		// container keeps the pixel offset the reader had in the PREVIOUS
-		// document, and the new document opens part-way down.
 		void currentFile;
 
 		if (id && body) {
 			untrack(() => {
 				const tab = tabManager.tabs.find((t) => t.id === id);
-				// The cascade itself is `restorePreviewReadingPosition` in
-				// previewAnchor.ts, next to the three measurements it runs. It is a
-				// function and not this block because the arrival of a transferred
-				// tab has to run the SAME cascade after its document lands (see
-				// `acceptTransferredTab`), and two copies consulting the same three
-				// fields in different orders would be two answers for one tab.
 				if (tab) restorePreviewReadingPosition(body, tab, getPreviewScrollMax(body), measurePreviewBox);
 			});
 		}
@@ -1273,7 +1052,11 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 	$effect(() => {
 		if (markdownBody && !isEditing && tabManager.activeTabId) {
 			tick().then(() => {
-				markdownBody?.focus({ preventScroll: true });
+				if (!isEditing && previewBlocks && !activeTab?.isTruncated && previewBlocks.childElementCount === 0) {
+					previewBlocks.focus({ preventScroll: true });
+				} else {
+					markdownBody?.focus({ preventScroll: true });
+				}
 			});
 		}
 	});
@@ -1282,10 +1065,6 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 		return Math.max(0, target.scrollHeight - target.clientHeight);
 	}
 
-	// Not `element.offsetTop`: that is measured from the element's offset parent,
-	// and the preview is full of them — every `<table>` is the offset parent of
-	// its own rows and cells, and `.code-block-shell` is positioned. See
-	// `measureAnchorBox` for what reading those raw does to the mapping.
 	function measurePreviewBox(node: AnchorNode): AnchorBox {
 		if (!markdownBody) return { top: Number.NaN, height: Number.NaN };
 		return measureAnchorBox(
@@ -1312,21 +1091,337 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 		const before = markdownBody.scrollTop;
 		isProgrammaticScroll = true;
 		markdownBody.scrollTop = targetScroll;
-		// Unmoved, there is no scroll event to clear the flag, and it would swallow the reader's next scroll.
 		if (markdownBody.scrollTop === before) isProgrammaticScroll = false;
 	}
 
 	let bufferLines = $derived(rawContent.split('\n'));
 	const readRendererLine: SourceLineReader = (line) => bufferLines[lineCoords.toBufferLine(asRendererLine(line)) - 1];
 
-	/** The drawn cursor, in the article's scroll content; null while it isn't shown. */
-	let previewCursorBox = $state<{ top: number; left: number; height: number } | null>(null);
+	// --- Inline editing in Preview Mode ---
+	function fallbackPreviewRange(): Range | null {
+		if (!previewBlocks) return null;
+		const range = document.createRange();
+		range.selectNodeContents(previewBlocks);
+		range.collapse(false);
+		return range;
+	}
 
-	/**
-	 * Bumped whenever the document on screen changes size: a rewrap when split
-	 * view narrows the pane, a fold, an image arriving. The drawn cursor is
-	 * measured in that layout, so it has to be measured again.
-	 */
+	function getPreviewSelectionRange(): Range | null {
+		if (!previewBlocks) return null;
+		const sel = window.getSelection();
+		if (!sel || sel.rangeCount === 0) return null;
+		const range = sel.getRangeAt(0);
+		return previewBlocks.contains(range.startContainer) && previewBlocks.contains(range.endContainer)
+			? range.cloneRange()
+			: null;
+	}
+
+	function previewCaretFromRange(range: AbstractRange | null): PreviewCaret | null {
+		if (!range || !previewBlocks) return null;
+		const el = range.startContainer.nodeType === 1
+			? (range.startContainer as Element)
+			: range.startContainer.parentElement;
+		const pre = el?.closest('pre[data-sourcepos]');
+		const code = pre?.querySelector('code');
+		if (pre && code && previewBlocks.contains(pre)) {
+			const startLine = codeBlockStartLine(pre);
+			if (startLine !== null) {
+				const probe = document.createRange();
+				probe.setStart(code, 0);
+				probe.setEnd(range.startContainer, range.startOffset);
+				return { kind: 'code', startLine, offset: probe.toString().length };
+			}
+		}
+		const mapped = sourceRangeFromDomRange(previewBlocks, range, readRendererLine);
+		return mapped ? { kind: 'source', point: mapped.start } : null;
+	}
+
+	function runPreviewEdit(
+		range: AbstractRange,
+		intent: PreviewEditIntent,
+		forceRerender = false,
+		mutateDomWhenNoRerender = false,
+	): { allowed: boolean; needsRerender: boolean } {
+		const tab = tabManager.activeTab;
+		if (!tab || !previewBlocks || isEditing || tab.isTruncated) {
+			return { allowed: false, needsRerender: false };
+		}
+
+		const beforeRaw = tab.rawContent;
+		const beforeCaret = previewCaretFromRange(range);
+		const result = computePreviewEdit(previewBlocks, range, beforeRaw, lineCoords, intent);
+		if (result.kind === 'blocked') return { allowed: false, needsRerender: false };
+		if (result.kind === 'noop') return { allowed: true, needsRerender: false };
+
+		const coalesce = intent.kind === 'insert' && intent.coalesce === true;
+		previewUndo.record(tab.id, beforeRaw, result.nextRaw, beforeCaret, coalesce);
+
+		if (result.lineDelta !== 0) {
+			const expanded = activeExpandedCodeLines(tab.id);
+			const shifted = shiftExpandedCodeLines(expanded, result.editStartLine, result.lineDelta);
+			if (result.codeBlockStartLine !== undefined) shifted.add(result.codeBlockStartLine);
+			expandedCodeLinesByTab.set(tab.id, shifted);
+		} else if (result.codeBlockStartLine !== undefined) {
+			activeExpandedCodeLines(tab.id).add(result.codeBlockStartLine);
+		}
+
+		const shouldRerender = forceRerender || result.needsRerender;
+		tabManager.updateTabRawContent(tab.id, result.nextRaw);
+
+		if (shouldRerender) {
+			const tabId = tab.id;
+			const targetCaret = result.caret;
+			void renderTabPreviewFromRaw(tab).then(() => {
+				if (tabManager.activeTabId !== tabId || !previewBlocks) return;
+				restoreCaretForRaw(previewBlocks, targetCaret, tab.rawContent);
+			});
+			return { allowed: true, needsRerender: true };
+		}
+
+		tab.previewedRawContent = result.nextRaw;
+		if (mutateDomWhenNoRerender && range instanceof Range) {
+			if (intent.kind === 'insert') applySingleLineDomInsert(range, intent.text);
+			else if (intent.kind === 'delete') applySingleLineDomDelete(range);
+		}
+		return { allowed: true, needsRerender: false };
+	}
+
+	async function applyPreviewUndoEntry(entry: { raw: string; caret: PreviewCaret | null }) {
+		const tab = tabManager.activeTab;
+		if (!tab || !previewBlocks) return;
+		const tabId = tab.id;
+		tabManager.updateTabRawContent(tab.id, entry.raw);
+		await renderTabPreviewFromRaw(tab);
+		if (tabManager.activeTabId !== tabId || !previewBlocks || !entry.caret) return;
+		restoreCaretForRaw(previewBlocks, entry.caret, tab.rawContent);
+	}
+
+	async function previewUndoAction() {
+		const tab = tabManager.activeTab;
+		if (!tab || isEditing || tab.isTruncated) return;
+		const entry = previewUndo.undo(tab.id, tab.rawContent, previewCaretFromRange(getPreviewSelectionRange()));
+		if (entry) await applyPreviewUndoEntry(entry);
+	}
+
+	async function previewRedoAction() {
+		const tab = tabManager.activeTab;
+		if (!tab || isEditing || tab.isTruncated) return;
+		const entry = previewUndo.redo(tab.id, tab.rawContent, previewCaretFromRange(getPreviewSelectionRange()));
+		if (entry) await applyPreviewUndoEntry(entry);
+	}
+
+	function selectAllInPreview(target: EventTarget | null) {
+		if (!previewBlocks) return;
+		const container = selectAllTarget(target, previewBlocks);
+		const range = document.createRange();
+		range.selectNodeContents(container);
+		const selection = window.getSelection();
+		selection?.removeAllRanges();
+		selection?.addRange(range);
+	}
+
+	function handlePreviewCompositionStart() {
+		const tab = tabManager.activeTab;
+		if (!tab || isEditing || tab.isTruncated || !previewBlocks) return;
+		const range = getPreviewSelectionRange();
+		previewComposing = true;
+		previewComposition = {
+			tabId: tab.id,
+			raw: tab.rawContent,
+			range,
+			caret: previewCaretFromRange(range),
+		};
+	}
+
+	function handlePreviewCompositionEnd(e: CompositionEvent) {
+		previewComposing = false;
+		const snap = previewComposition;
+		previewComposition = null;
+		const tab = tabManager.activeTab;
+		if (!snap || !tab || tab.id !== snap.tabId || !previewBlocks || tab.isTruncated) return;
+		if (!e.data || !snap.range) return;
+
+		const result = computeRawPreviewEdit(previewBlocks, snap.range, snap.raw, {
+			kind: 'insert',
+			text: e.data,
+		});
+		if (result.kind !== 'applied') return;
+
+		previewUndo.record(tab.id, snap.raw, result.nextRaw, snap.caret, false);
+		tabManager.updateTabRawContent(tab.id, result.nextRaw);
+		if (result.needsRerender) {
+			const tabId = tab.id;
+			void renderTabPreviewFromRaw(tab).then(() => {
+				if (tabManager.activeTabId !== tabId || !previewBlocks) return;
+				restoreCaretForRaw(previewBlocks, result.caret, tab.rawContent);
+			});
+		} else {
+			tab.previewedRawContent = result.nextRaw;
+		}
+	}
+
+	function handlePreviewBeforeInput(e: InputEvent) {
+		if (previewComposing || !canEditPreview || !previewBlocks) return;
+		if ((e.target as Element | null)?.closest('input, textarea, select, .frontmatter-panel')) return;
+
+		const type = e.inputType;
+		if (type === 'historyUndo') {
+			e.preventDefault();
+			void previewUndoAction();
+			return;
+		}
+		if (type === 'historyRedo') {
+			e.preventDefault();
+			void previewRedoAction();
+			return;
+		}
+		if (type === 'insertFromPaste' || type === 'deleteByCut') {
+			e.preventDefault();
+			return;
+		}
+
+		const targetRange = e.getTargetRanges()[0] ?? getPreviewSelectionRange();
+		if (!targetRange) {
+			e.preventDefault();
+			return;
+		}
+
+		if (type === 'insertParagraph' || type === 'insertLineBreak') {
+			e.preventDefault();
+			runPreviewEdit(targetRange, { kind: 'newline' }, true);
+			return;
+		}
+
+		if (type === 'insertText' || type === 'insertReplacementText') {
+			const text = e.data ?? e.dataTransfer?.getData('text/plain') ?? '';
+			if (!text) return;
+			const outcome = runPreviewEdit(targetRange, {
+				kind: 'insert',
+				text,
+				coalesce: type === 'insertText' && text.length === 1 && !/\s/.test(text),
+			});
+			if (!outcome.allowed || outcome.needsRerender) e.preventDefault();
+			return;
+		}
+
+		const deleteDirection =
+			type === 'deleteContentBackward' || type === 'deleteSoftLineBackward'
+				? 'backward'
+				: type === 'deleteContentForward' || type === 'deleteSoftLineForward'
+					? 'forward'
+					: type === 'deleteWordBackward'
+						? 'word-backward'
+						: type === 'deleteWordForward'
+							? 'word-forward'
+							: type === 'deleteContent'
+								? 'range'
+								: null;
+		if (deleteDirection) {
+			const outcome = runPreviewEdit(targetRange, { kind: 'delete', direction: deleteDirection });
+			if (!outcome.allowed || outcome.needsRerender) e.preventDefault();
+			return;
+		}
+
+		e.preventDefault();
+	}
+
+	function pasteTextIntoPreview(range: Range, text: string) {
+		const renderMarkdown = activeTab?.rawContent === '' || /[`*#[\]_~>\n]/.test(text);
+		runPreviewEdit(range, { kind: 'insert', text }, renderMarkdown, true);
+	}
+
+	function handlePreviewPaste(e: ClipboardEvent) {
+		if (!canEditPreview || !activeTab || !previewBlocks) return;
+		if ((e.target as Element | null)?.closest('input, textarea, select, .frontmatter-panel')) return;
+		e.preventDefault();
+		e.stopPropagation();
+
+		const range = getPreviewSelectionRange() ?? fallbackPreviewRange();
+		if (!range) return;
+
+		const directText = e.clipboardData?.getData('text/plain') ?? '';
+		if (directText) {
+			pasteTextIntoPreview(range, directText);
+			return;
+		}
+
+		const tabId = activeTab.id;
+		const rawAtStart = activeTab.rawContent;
+		void commands.clipboardReadText().then((clipText) => {
+			if (!clipText || tabManager.activeTabId !== tabId || activeTab?.rawContent !== rawAtStart) return;
+			pasteTextIntoPreview(range, clipText);
+		}).catch(() => {});
+	}
+
+	function handlePreviewCut(e: ClipboardEvent) {
+		if (!canEditPreview || !activeTab || !previewBlocks) return;
+		if ((e.target as Element | null)?.closest('input, textarea, select, .frontmatter-panel')) return;
+		const selection = window.getSelection();
+		if (!selection || selection.isCollapsed || !selection.rangeCount) return;
+		e.preventDefault();
+
+		const range = getPreviewSelectionRange();
+		if (!range) return;
+
+		const { text, html } = copyableFlavours(selection, currentFile);
+		if (e.clipboardData) {
+			e.clipboardData.setData('text/plain', text);
+			e.clipboardData.setData('text/html', html);
+		}
+		if (text) commands.clipboardWriteText(text).catch(() => {});
+		runPreviewEdit(range, { kind: 'delete', direction: 'range' }, false, true);
+	}
+
+	function handlePreviewKeydown(e: KeyboardEvent) {
+		const target = e.target as Element | null;
+		if (!target) return;
+		if (target.closest('input, textarea, select, .frontmatter-panel, .find-bar')) return;
+
+		if (
+			target.closest('.code-block-header') &&
+			!target.closest('.code-block-toggle') &&
+			(e.key === 'Enter' || e.key === ' ')
+		) {
+			const toggleBtn = target.closest('.code-block-header')?.querySelector<HTMLButtonElement>('.code-block-toggle');
+			if (toggleBtn) {
+				e.preventDefault();
+				e.stopPropagation();
+				toggleBtn.click();
+			}
+			return;
+		}
+
+		if (canEditPreview && previewBlocks) {
+			const mod = (e.ctrlKey || e.metaKey) && !e.altKey;
+			const key = e.key.toLowerCase();
+
+			if (mod && !e.shiftKey && (key === 'a' || e.code === 'KeyA')) {
+				e.preventDefault();
+				selectAllInPreview(target);
+				return;
+			}
+			const historyAction = previewHistoryAction(e);
+			if (historyAction) {
+				e.preventDefault();
+				if (historyAction === 'undo') void previewUndoAction();
+				else void previewRedoAction();
+				return;
+			}
+			if (e.key === 'Tab' && !mod && target.closest('pre > code')) {
+				const range = getPreviewSelectionRange();
+				if (range) {
+					e.preventDefault();
+					runPreviewEdit(range, { kind: 'insert', text: '\t' }, false, true);
+				}
+				return;
+			}
+		}
+
+		if (target.closest('.markdown-blocks[contenteditable="true"]')) return;
+		if (e.key === 'Enter' || e.key === ' ') handleLinkClick(e as unknown as MouseEvent);
+	}
+
+	let previewCursorBox = $state<{ top: number; left: number; height: number } | null>(null);
 	let previewLayoutVersion = $state(0);
 
 	$effect(() => {
@@ -1369,12 +1464,6 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 		};
 	}
 
-	/**
-	 * The reader's highlights, per tab, for this session only. Each list is
-	 * tied to the source it was made on: once the text changes its points no
-	 * longer name the same words, so the list is dropped rather than drawn on
-	 * the wrong ones.
-	 */
 	let annotationsByTab = $state.raw<Record<string, { source: string; marks: Annotation[] }>>({});
 	let activeAnnotations = $derived.by(() => {
 		const entry = tabManager.activeTabId ? annotationsByTab[tabManager.activeTabId] : undefined;
@@ -1387,7 +1476,6 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 		if (tabId) annotationsByTab = { ...annotationsByTab, [tabId]: { source: rawContent, marks } };
 	}
 
-	/** The preview selection as source points, or null when it is empty or outside the document. */
 	function selectionAnnotation(): Annotation | null {
 		const selection = window.getSelection();
 		if (!previewBlocks || !selection || selection.isCollapsed || !selection.rangeCount) return null;
@@ -1400,11 +1488,6 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 		return caret ? sourceAtPoint(previewBlocks!, { node: caret.startContainer, offset: caret.startOffset }, readRendererLine) : null;
 	}
 
-	/**
-	 * One Highlight per kind, kept and refilled. WebKit repaints when a
-	 * Highlight's ranges change, but not when the registry entry is swapped
-	 * for a new one: a removed highlight stayed on screen until the next click.
-	 */
 	const annotationHighlight = canAnnotate ? new Highlight() : null;
 	const occurrenceHighlight = canAnnotate ? new Highlight() : null;
 	if (annotationHighlight && occurrenceHighlight) {
@@ -1427,11 +1510,9 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 		});
 	});
 
-	/** Longer selections are passages, not words to look for. */
 	const OCCURRENCE_MAX_LENGTH = 100;
 	const OCCURRENCE_LIMIT = 1000;
 
-	/** The preview selection's text when it is one to look for copies of, else null. */
 	function occurrenceText(): string | null {
 		const selection = window.getSelection();
 		if (!previewBlocks || !selection || selection.isCollapsed || !selection.rangeCount) return null;
@@ -1440,7 +1521,6 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 		return text.trim() !== '' && !text.includes('\n') && text.length <= OCCURRENCE_MAX_LENGTH ? text : null;
 	}
 
-	/** Every copy of `text` not already highlighted, as annotations. */
 	function occurrenceAnnotations(text: string): Annotation[] {
 		if (!previewBlocks) return [];
 		const found: Annotation[] = [];
@@ -1471,11 +1551,6 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 	let isScrolling = $state(false);
 	let scrollIdleTimer: ReturnType<typeof setTimeout>;
 
-	// Whether the reader's last input in the panes was outside the editor: in the
-	// preview, its outline or find bar. Only then is a preview scroll theirs for the
-	// editor to follow; one that arrives while they type is the browser keeping
-	// re-rendered content in place, and following it fought Monaco's cursor reveal on
-	// every keystroke (#1071). Input elsewhere, the title bar or a dialog, leaves it.
 	let previewLeads = true;
 	function noteInput(e: Event) {
 		const target = e.target as Node;
@@ -1502,7 +1577,6 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 		}
 
 		if (tabManager.activeTabId) {
-			// Percentage fallback
 			if (target.scrollHeight > target.clientHeight) {
 				const percentage = target.scrollTop / (target.scrollHeight - target.clientHeight);
 				tabManager.updateTabScrollPercentage(tabManager.activeTabId, percentage);
@@ -1514,19 +1588,7 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 		if (previewLeads) syncEditorToPreviewScroll(target);
 	}
 
-	/**
-	 * What the fold drivers in `foldState.ts` act on: the document on screen,
-	 * and the tab that document belongs to.
-	 *
-	 * The write goes to the tab the user is looking at, which is the document
-	 * the fold is a fold OF — a fold is per document (see `Tab.foldOverrides`),
-	 * and the read above is what makes a tab switch swap the whole set.
-	 */
 	const foldHost: FoldHost = {
-		// The active tab's host, not the article. `foldState` answers both of its
-		// questions with `root.querySelectorAll('[data-fold-key]')`, and the
-		// article holds a host per open tab — so from there a fold key would
-		// resolve against whichever document happened to be earlier in the DOM.
 		get root() {
 			return previewBlocks ?? null;
 		},
@@ -1538,10 +1600,6 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 		},
 	};
 
-	// Looked up in the visible host, not the article. Heading ids are minted per
-	// document, so with a host per open tab the same `#id` exists once per tab
-	// that has that heading; the article would hand back whichever came first in
-	// the DOM, which is not the document on screen.
 	function findAnchorTarget(anchor: string): HTMLElement | null {
 		for (const id of anchorIdCandidates(anchor)) {
 			const el =
@@ -1609,6 +1667,17 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 
 	function handleLinkClick(e: MouseEvent) {
 		if (handleInlineCodeCopyClick(e, (text) => commands.clipboardWriteText(text))) return;
+		if (canEditPreview && previewBlocks && e.target === markdownBody && window.getSelection()?.isCollapsed) {
+			previewBlocks.focus({ preventScroll: true });
+			if (previewBlocks.childElementCount === 0) {
+				const r = fallbackPreviewRange();
+				const sel = window.getSelection();
+				if (r && sel) {
+					sel.removeAllRanges();
+					sel.addRange(r);
+				}
+			}
+		}
 		return handlePreviewClick(e, {
 			hideTooltip: () => { tooltip.show = false; },
 			toggleFold: (target, recursive) => toggleFoldFromClick(foldHost, target, recursive),
@@ -1643,8 +1712,6 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 		return true;
 	}
 
-
-
 	function saveRecentFile(path: string) {
 		recentFileList.save(path);
 	}
@@ -1664,8 +1731,6 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 
 	function removeRecentFile(path: string, event: MouseEvent) {
 		event.stopPropagation();
-		// Forgets the entry, not the document: an open tab stays open, the way
-		// "Remove from Recently Opened" works in VS Code.
 		deleteRecentFile(path);
 	}
 
@@ -1673,7 +1738,6 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 		return documentSession.canCloseTab(tabId);
 	}
 
-	// `viewMode.pendingEditReveal`, spent the moment the editor exists.
 	$effect(() => {
 		const range = viewMode.pendingEditReveal;
 		if (!range || !editorPane) return;
@@ -1682,23 +1746,6 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 		editorPane.revealSourceRange(range.startLine, range.endLine);
 	});
 
-	/**
-	 * This document's two line numberings, and the only thing that converts
-	 * between them.
-	 *
-	 * `data-sourcepos` counts from the first line of the BODY, because that is
-	 * what `renderMarkdownPreview` hands comrak — front matter is stripped
-	 * first. The editor holds the whole file. The shift between the two used to
-	 * be spelled out by hand at each of the five places they meet, and a place
-	 * that forgot it landed every jump that many lines early — which the outline
-	 * did for as long as it existed. `lineCoordinates.ts` owns the shift now,
-	 * and the two numberings are different TYPES, so a crossing that forgets to
-	 * convert no longer compiles.
-	 *
-	 * Derived from `rawContent`, which is the buffer: measuring the render would
-	 * answer 0 forever, since the render is what the front matter was stripped
-	 * out of.
-	 */
 	let lineCoords = $derived(lineCoordinates(rawContent));
 
 	async function saveContentAs(): Promise<boolean> {
@@ -1711,25 +1758,7 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 
 	$effect(() => externalChange.closeStaleComparison());
 
-	/**
-	 * Auto-save effect.
-	 *
-	 * Watches every tab in the tab manager. For each tab that is dirty, has a
-	 * non-empty path (untitled files require an explicit Save dialog), and is
-	 * currently editable (edit-mode or split-mode), arms a per-tab debounce
-	 * timer that calls saveSilently(tabId) when the typing pause exceeds
-	 * AUTO_SAVE_DEBOUNCE_MS.
-	 *
-	 * Per-tab timers (instead of a single timer keyed off the active tab) mean
-	 * a dirty background tab can still be flushed without the user revisiting
-	 * it — typical scenario when you switch tabs mid-edit.
-	 *
-	 * If `settings.autoSave` flips to false at runtime, all pending timers are
-	 * cancelled and a manual Cmd+S becomes the only path again.
-	 */
 	$effect(() => {
-		// With auto-save off, only Cmd+S and the close dialog save, so drop
-		// every armed timer.
 		if (!settings.autoSave) {
 			untrack(() => {
 				for (const t of autoSaveTimers.values()) clearTimeout(t);
@@ -1739,22 +1768,14 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 			return;
 		}
 
-		// Reactive reads — every keystroke flows through updateTabRawContent,
-		// which assigns a new immutable string to `tab.rawContent`. Capturing
-		// the reference here triggers re-runs on any edit (including
-		// same-length ones like overwrite or formatting toggles).
 		const snapshot = tabManager.tabs.map((tab) => ({
 			id: tab.id,
 			path: tab.path,
 			isDirty: tab.isDirty,
-			editable: tab.isEditing || tab.isSplit,
+			// Inline preview edits make non-truncated preview tabs auto-saveable too.
+			editable: tab.isEditing || tab.isSplit || !tab.isTruncated,
 			contentRef: tab.rawContent,
-			// Reactive too: clearing a conflict re-arms the timer on the next
-			// keystroke, so answering the bar resumes normal auto-save.
 			hasPendingConflict: hasExternalChangeConflict(tab.id),
-			// Reactive as well, and that is the point: "Save As" to a new file
-			// clears the flag, so the tab becomes eligible again on the next
-			// pass without anything having to remember to re-arm it.
 			decodedLossily: tab.hasReplacementChars,
 		}));
 
@@ -1767,8 +1788,6 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 				const refChanged = prevRef !== s.contentRef;
 
 				if (!eligible) {
-					// Tab is no longer dirty / editable / has a path — drop
-					// any pending timer and forget its tick.
 					const existing = autoSaveTimers.get(s.id);
 					if (existing) {
 						clearTimeout(existing);
@@ -1779,21 +1798,14 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 				}
 
 				if (!refChanged && autoSaveTimers.has(s.id)) {
-					// Eligible but no new edit AND a timer is already armed —
-					// leave it alone so background tabs don't get their
-					// debounce reset by foreground typing.
 					continue;
 				}
 
-				// Either content changed, or the tab just became eligible
-				// (e.g. user pressed Save As). (Re)arm the debounce.
 				const existing = autoSaveTimers.get(s.id);
 				if (existing) clearTimeout(existing);
 				lastContentRefByTab.set(s.id, s.contentRef);
 				const timer = setTimeout(() => {
 					autoSaveTimers.delete(s.id);
-					// `saveSilently` resolves false on failure instead of
-					// rejecting, so failures are surfaced here.
 					saveSilently(s.id).then(
 						(ok) => {
 							if (!ok) {
@@ -1816,7 +1828,6 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 				}, AUTO_SAVE_DEBOUNCE_MS);
 				autoSaveTimers.set(s.id, timer);
 			}
-			// Tabs that were closed: drop their timers and tick records.
 			for (const id of [...autoSaveTimers.keys()]) {
 				if (!seenIds.has(id)) {
 					clearTimeout(autoSaveTimers.get(id)!);
@@ -1836,9 +1847,6 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 				rawContent,
 				tabTitle: tab?.title || '',
 				tabPath: tab?.path || '',
-				// The exported page carries the appearance it was made in (see
-				// `exportThemeAttribute`), and Mermaid bakes its theme into the SVG,
-				// so the diagrams have to be rendered for the same appearance.
 				mermaidTheme: currentMermaidTheme(),
 			}),
 		);
@@ -1869,14 +1877,8 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 		}
 	}
 
-	// One export at a time: a second would refill `#print-root` under the first.
 	let pdfExporting = false;
 	async function exportAsPdf() {
-		// The gate belongs here rather than at each caller: the menu hides its
-		// item behind the same condition, but the chord reaches this function
-		// through two different layers — the document handler in reading mode
-		// and the editor's own action in edit mode — and a guard on one of them
-		// still printed a blank page from the other (#673).
 		if (!hasExportableDocument(tabManager.activeTab?.rawContent)) return;
 		const tab = tabManager.activeTab;
 		if (!printRootEl || pdfExporting) return;
@@ -1884,9 +1886,6 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 		let progressToast: string | null = null;
 		let path: string | null = null;
 		try {
-			// The same context the HTML export is given: the PDF is now rendered
-			// from the buffer through the same path, so neither the preview's
-			// state nor the window's has anything to do with what prints (#668).
 			path = await _exportPdf({
 				...exportContextFrom(settings, {
 					rawContent,
@@ -1983,11 +1982,6 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 		}
 	}
 
-	/**
-	 * Close the tag's files and leave an empty window on Home. The pin is saved
-	 * first, so a pinned tag keeps its files and can be reopened from Home or
-	 * the app menu. A dirty tab the user keeps open keeps the tag too.
-	 */
 	async function closeWindowTag() {
 		await savePinnedTagIfNeeded();
 		await closeTabsWithConfirmation(tabManager.tabs.map((tab) => tab.id));
@@ -2014,7 +2008,7 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 	async function saveDiagramAs(container: HTMLElement) {
 		const svg = container.querySelector('svg')?.outerHTML;
 		if (!svg) return;
-		const dest = await save({ 
+		const dest = await save({
 			defaultPath: 'diagram.svg',
 			filters: [{ name: 'SVG Image', extensions: ['svg'] }]
 		});
@@ -2028,7 +2022,6 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 		}
 	}
 
-	/** A diagram onto the clipboard as a PNG (#1085). The button flashes "Copied!"; the menu item toasts. */
 	async function copyDiagram(container: HTMLElement, button?: HTMLElement) {
 		try {
 			await commands.clipboardWriteImage(await diagramToPngBase64(container));
@@ -2039,19 +2032,6 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 		}
 	}
 
-	/**
-	 * Cut, Copy and Paste for the editor pane.
-	 *
-	 * Markpad draws this rather than letting Monaco draw its own, because
-	 * Monaco's Paste reads the clipboard through the webview and cannot work
-	 * here (#207) — see `contextmenu: false` in Editor.svelte for the whole of
-	 * that reasoning. Each item runs the same function its keyboard shortcut
-	 * runs, so there is one implementation per operation rather than one per
-	 * entry point.
-	 *
-	 * Cut and Copy are always enabled: with nothing selected they take the
-	 * current line, which is what ⌘X and ⌘C already do here.
-	 */
 	function showEditorContextMenu(e: MouseEvent) {
 		if (!editorPane) return;
 		e.preventDefault();
@@ -2064,13 +2044,6 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 		};
 	}
 
-	/**
-	 * The preview's copy: plain text plus HTML, from `copyableFlavours`.
-	 * Cancelling the native copy stops WebKit from also writing a WebArchive,
-	 * which measured 19 MB under `tauri dev` (#549). Text fields and Monaco's
-	 * hidden textarea are skipped: `getSelection()` cannot read their
-	 * selection, so cancelling there would copy an empty string.
-	 */
 	function handleCopy(e: ClipboardEvent) {
 		handlePreviewCopy(e, currentFile);
 	}
@@ -2084,59 +2057,62 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 		if (menu !== 'document') return;
 		e.preventDefault();
 
-		const selection = window.getSelection();
-		const hasSelection = selection ? selection.toString().length > 0 : false;
+		const lang = settings.language;
+		const modifier = modifierFor(settings.osType);
+		const chord = (c: string) => formatChord(c, modifier);
+		const savedRange = getPreviewSelectionRange();
+		const selectedText = window.getSelection()?.toString() ?? '';
+		const hasSelection = selectedText.length > 0;
+		const tabId = activeTab?.id ?? '';
+		const rawAtOpen = activeTab?.rawContent ?? '';
+
 		const link = (e.target as HTMLElement).closest('a') as HTMLAnchorElement | null;
 		const linkTarget = link ? getRelativeMarkdownTarget(link.getAttribute('href') || '') : null;
 		const linkItems: ContextMenuItem[] =
 			linkTarget && resolveMarkdownTargetPath(currentFile, linkTarget)
 				? [
-						{ label: t('menu.openInNewTab', settings.language), onClick: () => openMarkdownTargetInNewTab(linkTarget) },
+						{ label: t('menu.openInNewTab', lang), onClick: () => openMarkdownTargetInNewTab(linkTarget) },
 						{ separator: true },
 					]
 				: [];
 
 		const heading = (e.target as HTMLElement).closest('h1, h2, h3, h4, h5, h6');
-		let copyRefItem: any[] = [];
+		let copyRefItem: ContextMenuItem[] = [];
 		if (heading) {
 			const text = headingText(heading);
 			const slug = headingSlug(heading);
 			copyRefItem = [
-				{ label: t('menu.copyReference', settings.language), onClick: () => copyHeadingReference(text, slug) },
+				{ label: t('menu.copyReference', lang), onClick: () => copyHeadingReference(text, slug) },
 				{ separator: true },
 			];
 		}
 
-		let mediaItems: any[] = imageMenuItems(e.target as HTMLElement, settings.language, saveImageAs);
-
-		// Resolved now: see `editSourceRangeAt`.
+		let mediaItems: ContextMenuItem[] = imageMenuItems(e.target as HTMLElement, lang, saveImageAs);
 		const editAtTarget = editSourceRangeAt(e);
 
-		// Read now for the same reason: the click on the item clears the selection.
 		const selected = canAnnotate && settings.previewAnnotations ? selectionAnnotation() : null;
-		const selectedText = selected ? occurrenceText() : null;
+		const selectedOccText = selected ? occurrenceText() : null;
 		const hit = !canAnnotate || !settings.previewAnnotations ? [] : selected ? overlapping(activeAnnotations, selected) : (() => {
 			const at = annotationPointAt(e);
 			return at ? hitAt(activeAnnotations, at) : [];
 		})();
-		// The highlights reading the same as the one clicked, when there is more than it.
 		const textOf = (mark: Annotation) => (previewBlocks && rangeOf(previewBlocks, mark, readRendererLine)?.toString()) ?? null;
 		const hitText = hit.length === 1 ? textOf(hit[0]) : null;
 		const sameText = hitText ? activeAnnotations.filter((mark) => textOf(mark) === hitText) : [];
 		const annotationItems: ContextMenuItem[] = hit.length
-			? [{ label: t('menu.removeTemporaryHighlight', settings.language), onClick: () => {
+			? [{ label: t('menu.removeTemporaryHighlight', lang), onClick: () => {
 				setAnnotations(activeAnnotations.filter((mark) => !hit.includes(mark)));
 				window.getSelection()?.removeAllRanges();
-			} }, ...(sameText.length > 1 ? [{ label: t('menu.removeTemporaryHighlightAll', settings.language), onClick: () => {
+			} }, ...(sameText.length > 1 ? [{ label: t('menu.removeTemporaryHighlightAll', lang), onClick: () => {
 				setAnnotations(activeAnnotations.filter((mark) => !sameText.includes(mark)));
 				window.getSelection()?.removeAllRanges();
 			} }] : [])]
 			: selected
-				? [{ label: t('menu.temporaryHighlight', settings.language), onClick: () => {
+				? [{ label: t('menu.temporaryHighlight', lang), onClick: () => {
 					setAnnotations([...activeAnnotations, selected]);
 					window.getSelection()?.removeAllRanges();
-				} }, ...(selectedText ? [{ label: t('menu.temporaryHighlightAll', settings.language), onClick: () => {
-					setAnnotations([...activeAnnotations, ...occurrenceAnnotations(selectedText)]);
+				} }, ...(selectedOccText ? [{ label: t('menu.temporaryHighlightAll', lang), onClick: () => {
+					setAnnotations([...activeAnnotations, ...occurrenceAnnotations(selectedOccText)]);
 					window.getSelection()?.removeAllRanges();
 				} }] : [])]
 				: [];
@@ -2144,11 +2120,15 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 		const mermaidDiag = (e.target as HTMLElement).closest('.mermaid-diagram');
 		if (mermaidDiag) {
 			mediaItems = [
-				{ label: t('menu.copyDiagramAsImage', settings.language), onClick: () => copyDiagram(mermaidDiag as HTMLElement) },
-				{ label: t('menu.saveDiagramAsSvg', settings.language), onClick: () => saveDiagramAs(mermaidDiag as HTMLElement) },
+				{ label: t('menu.copyDiagramAsImage', lang), onClick: () => copyDiagram(mermaidDiag as HTMLElement) },
+				{ label: t('menu.saveDiagramAsSvg', lang), onClick: () => saveDiagramAs(mermaidDiag as HTMLElement) },
 				{ separator: true }
 			];
 		}
+
+		const menuTarget = e.target;
+		const canUndo = !!tabId && canEditPreview && previewUndo.canUndo(tabId, rawAtOpen);
+		const canRedo = !!tabId && canEditPreview && previewUndo.canRedo(tabId, rawAtOpen);
 
 		docContextMenu = {
 			show: true,
@@ -2158,31 +2138,61 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 				...linkItems,
 				...copyRefItem,
 				...mediaItems,
-				...(hasSelection ? [{ label: t('menu.copy', settings.language), onClick: () => {
-					const selection = window.getSelection()?.toString();
-					if (selection) commands.clipboardWriteText(selection);
-				} }] : []),
+				{
+					label: t('menu.undo', lang),
+					shortcut: chord('Mod+Z'),
+					disabled: !canUndo,
+					onClick: () => void previewUndoAction(),
+				},
+				{
+					label: t('menu.redo', lang),
+					shortcut: chord(modifier === 'Cmd' ? 'Mod+Shift+Z' : 'Mod+Y'),
+					disabled: !canRedo,
+					onClick: () => void previewRedoAction(),
+				},
+				{ separator: true },
+				{
+					label: t('menu.cut', lang),
+					disabled: !hasSelection || !canEditPreview || !savedRange,
+					onClick: () => {
+						if (!savedRange || !selectedText) return;
+						commands.clipboardWriteText(selectedText).catch(console.error);
+						runPreviewEdit(savedRange, { kind: 'delete', direction: 'range' }, false, true);
+					},
+				},
+				{
+					label: t('menu.copy', lang),
+					disabled: !hasSelection,
+					onClick: () => {
+						if (selectedText) commands.clipboardWriteText(selectedText).catch(console.error);
+					},
+				},
+				{
+					label: t('menu.paste', lang),
+					disabled: !canEditPreview || !previewBlocks,
+					onClick: () => {
+						const pasteRange = savedRange ?? fallbackPreviewRange();
+						if (!pasteRange) return;
+						void commands.clipboardReadText().then((clipText) => {
+							if (!clipText || tabManager.activeTabId !== tabId || activeTab?.rawContent !== rawAtOpen) return;
+							pasteTextIntoPreview(pasteRange, clipText);
+						}).catch(() => {});
+					},
+				},
 				...annotationItems,
-				{ label: t('menu.selectAll', settings.language), onClick: () => {
-					// The document on screen. Selecting the article would select
-					// every open tab's text, including the hosts that are hidden.
-					if (!previewBlocks) return;
-					const range = document.createRange();
-					range.selectNodeContents(previewBlocks);
-					const selection = window.getSelection();
-					selection?.removeAllRanges();
-					selection?.addRange(range);
-				} },
+				{
+					label: t('menu.selectAll', lang),
+					onClick: () => selectAllInPreview(menuTarget),
+				},
 				{ separator: true },
-				{ label: t('menu.openFileLocation', settings.language), onClick: openFileLocation, disabled: !currentFile },
-				{ label: t('menu.edit', settings.language), onClick: editAtTarget },
+				{ label: t('menu.openFileLocation', lang), onClick: openFileLocation, disabled: !currentFile },
+				{ label: t('menu.edit', lang), onClick: editAtTarget },
 				{ separator: true },
-				{ label: t('menu.closeFile', settings.language), onClick: closeFile },
+				{ label: t('menu.closeFile', lang), onClick: closeFile },
 			],
 		};
 	}
 
-	// HTML links only: an SVG `<a>` (inside a diagram) is not handled.
 	function linkAt(target: EventTarget | null): HTMLAnchorElement | null {
 		const link = target instanceof Element ? target.closest('a') : null;
 		return link instanceof HTMLAnchorElement ? link : null;
@@ -2205,6 +2215,8 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 
 	async function handleDocumentClick(event: MouseEvent) {
 		if (mode !== 'app') return;
+		const selection = window.getSelection();
+		if (selection && !selection.isCollapsed) return;
 		const anchor = linkAt(event.target);
 		if (!anchor) return;
 		await followLink(event, anchor);
@@ -2243,9 +2255,6 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 			const rawContent = tab.rawContent;
 			if (tab.previewedRawContent === rawContent) return;
 
-			// 120ms: above the gap between keys in a fast burst (60-80ms), so a
-			// word costs one render, and below the pause before a reader looks at
-			// the preview.
 			const timer = setTimeout(() => {
 				renderMarkdownPreview(rawContent)
 					.then((rendered) => {
@@ -2257,11 +2266,6 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 						) return;
 						tabManager.updateTabContent(tabId, rendered);
 						currentTab.previewedRawContent = rawContent;
-						// No `tick().then(renderRichContent)`: the new content is a
-						// dependency of the patch effect, which patches the blocks
-						// that changed and enriches exactly those. Calling it from
-						// here as well would re-run the whole document — the work
-						// this path exists to stop doing.
 					})
 					.catch(console.error);
 			}, 120);
@@ -2279,7 +2283,6 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 		};
 	});
 
-	// Lazy restore: a restored tab is read when it is first shown (`Tab.unread`).
 	$effect(() => {
 		if (!tabManager.activeTab?.unread) return;
 		untrack(() => void documentSession.readActiveIfUnread().then((anchor) => {
@@ -2287,12 +2290,6 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 		}));
 	});
 
-	/*
-	 * `viewerKeymap.ts` decides which command a keystroke means. This maps each
-	 * command to the function that runs it. Every command is preventDefaulted
-	 * here. An unbound chord, macOS ⌘Q, or Mod+F inside Monaco comes back null
-	 * and is not prevented.
-	 */
 	function keyContext(): KeyContext {
 		const active = document.activeElement as Node | null;
 		return {
@@ -2335,14 +2332,7 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 		viewerCommands[command]();
 	}
 
-	/*
-	 * The macOS menu bar. The focused window installs its own, so every click
-	 * lands here. Rebuilt whenever what it shows changes, and after every click:
-	 * AppKit flips a check item itself, and a click that changes nothing (one
-	 * the dialog guard below refuses) would otherwise leave its mark wrong.
-	 */
 	let menuRevision = $state(0);
-	// `isFocused` starts out true; the menu waits for the real answer.
 	let focusKnown = $state(false);
 	let titleBar = $state<{ openTagEditor: () => void } | undefined>();
 
@@ -2366,7 +2356,6 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 	function runMenuAction(action: MenuAction) {
 		menuRevision++;
 		if ('viewer' in action && action.viewer === 'app-exit') return void appExit();
-		// A dialog leaves its chords unprevented, so they reach the menu.
 		const context = keyContext();
 		if (context.mode !== 'app' || context.dialogOpen) return;
 		if ('viewer' in action) return runViewerCommand(action.viewer);
@@ -2397,7 +2386,17 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 	}
 
 	function handleKeyDown(e: KeyboardEvent) {
-		dispatchViewerKey(e, keyContext(), runViewerCommand);
+		const ctx = keyContext();
+		if (ctx.mode === 'app' && !ctx.dialogOpen && !ctx.overlayOpen && canEditPreview) {
+			const historyAction = previewHistoryAction(e);
+			if (historyAction) {
+				e.preventDefault();
+				if (historyAction === 'undo') void previewUndoAction();
+				else void previewRedoAction();
+				return;
+			}
+		}
+		dispatchViewerKey(e, ctx, runViewerCommand);
 	}
 
 	async function navigateFileHistory(direction: 'back' | 'forward') {
@@ -2410,26 +2409,16 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 			: tabManager.goForward(activeTabId);
 
 		if (path) {
-			// No `resetScrollHistory` here: goBack/goForward repoint the tab, so
-			// `clearReadingPosition` has already dropped its in-page stacks along
-			// with the rest of the position.
 			await loadMarkdown(path, { skipTabManagement: true });
 		}
 	}
 
-	// The in-page jump stacks belong to the tab the offsets were measured in —
-	// see `Tab.scrollHistory`. These three wrappers exist only to name that tab
-	// and to read the offset off the preview, which the store cannot see.
 	function pushScrollHistory() {
 		if (markdownBody && tabManager.activeTabId) {
 			tabManager.pushScrollHistory(tabManager.activeTabId, markdownBody.scrollTop);
 		}
 	}
 
-	/**
-	 * Where an in-page back/forward would land, or null if this tab has no jump
-	 * to walk — the caller then falls through to the FILE history.
-	 */
 	function popScrollHistory(direction: 'back' | 'forward'): number | null {
 		if (!markdownBody || !tabManager.activeTabId) return null;
 		return direction === 'back'
@@ -2441,11 +2430,8 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 		if (e.button !== 3 && e.button !== 4) return;
 		const direction = e.button === 3 ? 'back' : 'forward';
 		e.preventDefault();
-		// In-page scroll history first; only a tab with no jump left to undo
-		// moves to another document.
 		const pos = popScrollHistory(direction);
 		if (pos !== null && markdownBody) {
-			// Only a jump that moves gets a scroll event to clear the flag (see `scrollPreviewToSyncPosition`).
 			const reachable = Math.min(pos, markdownBody.scrollHeight - markdownBody.clientHeight);
 			isProgrammaticScroll = Math.abs(markdownBody.scrollTop - reachable) >= 1;
 			markdownBody.scrollTo({ top: pos, behavior: jumpBehavior });
@@ -2555,33 +2541,28 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 
 		let unlisteners: (() => void)[] = [];
 
-			commands.showWindow().catch(console.error);
+		commands.showWindow().catch(console.error);
 
-			const init = async () => {
-				const appWindow = getCurrentWindow();
-				if (isDisposed) return;
-				// Before the restore below: the macOS menu follows focus from here on.
-				unlisteners.push(
-					await appWindow.onFocusChanged(({ payload: focused }) => {
-						isFocused = focused;
-						if (!focused) windowSession.checkpoint();
-					}),
-				);
-				isFocused = await appWindow.isFocused();
-				focusKnown = true;
+		const init = async () => {
+			const appWindow = getCurrentWindow();
+			if (isDisposed) return;
+			unlisteners.push(
+				await appWindow.onFocusChanged(({ payload: focused }) => {
+					isFocused = focused;
+					if (!focused) windowSession.checkpoint();
+				}),
+			);
+			isFocused = await appWindow.isFocused();
+			focusKnown = true;
 
 			const restoredOwnState = await windowSession.restore();
 			if (isDisposed) return;
 			void folderManager.restore(restoredFolder);
-			// After this window's own restore, which discards every snapshot when
-			// restore is off. Only the first window of a launch reopens anything.
 			if (settings.restoreStateOnReopen) {
 				await commands.reopenRememberedWindows().catch((error) => console.error('Failed to reopen windows', error));
 			}
 			if (settings.persistOpenEditors) await restoreUnsavedChanges();
 			if (isDisposed) return;
-			// A reopened window's snapshot owns its tabs, a pinned one's included:
-			// opening the pinned group as well would open its files twice.
 			if (!restoredOwnState) {
 				const pinnedName = pinnedTagFromWindowLabel(appWindow.label);
 				if (pinnedName === null) await windowSession.claimTransferredTab();
@@ -2617,8 +2598,6 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 					if (event.payload) openFilePicker.request(event.payload);
 				}),
 			);
-			// Nothing is asked about until every window of the launch has
-			// restored. See `createOpenFilePicker`.
 			unlisteners.push(await events.windowsRestored(appWindow).listen(() => openFilePicker.markReady()));
 			unlisteners.push(
 				await events.tabTransferOffer(appWindow).listen((event) => {
@@ -2701,9 +2680,8 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 					if (event.payload.type === 'enter' || event.payload.type === 'over') {
 						const { x, y } = event.payload.position;
 						isDragging = true;
-						// Only `enter` carries the paths; `over` repeats the position.
 						if (event.payload.type === 'enter') dragPaths = event.payload.paths;
-						
+
 						const contains = (el: HTMLElement) => {
 							const rect = el.getBoundingClientRect();
 							return x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom;
@@ -2727,7 +2705,7 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 							open: (path) => loadMarkdown(path),
 							unsupported: reportUnsupportedDrop,
 						});
-						
+
 						isDragging = false;
 						dragTarget = null;
 					} else if (event.payload.type === 'leave') {
@@ -2743,16 +2721,8 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 				return;
 			}
 
-			// Startup-file delivery (argv / macOS Opened-before-ready stash).
-			// Every window asks; Rust hands the launch's files out once, to the
-			// launch window, so a detached window never re-opens them. Other
-			// windows get only the files routed to them.
 			try {
 				const args: string[] = await commands.sendMarkdownPath();
-				// A `window-new-*` window is sent files that were opened in a new
-				// window for it (`openFilesInNewWindow`) or that it already has
-				// open. Neither needs asking, and asking about the first would
-				// open yet another window.
 				if (!isDisposed && args?.length) {
 					if (isNewWindowLabel(appWindow.label)) await openFromOutside(args);
 					else for (const path of args) openFilePicker.request(path);
@@ -2760,7 +2730,6 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 			} catch (error) {
 				console.error('Error receiving Markdown file path:', error);
 			}
-			// A window opened after the launch has restored missed the event.
 			if (await commands.windowsRestored().catch(() => true)) openFilePicker.markReady();
 			else setTimeout(openFilePicker.markReady, RESTORE_WAIT_MS);
 
@@ -2902,12 +2871,6 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 			onopenEntry={openFolderEntry} />
 	{/if}
 
-	<!--
-		Plain block with the tabs across the top. With a tab column (#884) it
-		becomes the box the document is laid out in, inset by the column's width,
-		so the absolutely positioned layout, the outline and the home page all
-		measure from the column's edge without each learning about it.
-	-->
 	<div
 		class="content-area"
 		class:beside-tab-column={visibleSidebarSide !== null}
@@ -2933,11 +2896,11 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 				style="--code-font: {previewAppearance.codeFontFamily}; --code-font-size: {previewAppearance.codeFontSize * contentZoom}px; --highlight-color: {previewAppearance.highlightColor};"
 				onwheel={handleWheel}
 				role="presentation">
-				<div class="layout-container" 
+				<div class="layout-container"
 					bind:this={layoutContainerEl}
-					class:split={isSplit} 
-					class:editor-on-right={isSplit && settings.splitEditorSide === 'right'} 
-					class:editing={isEditing} 
+					class:split={isSplit}
+					class:editor-on-right={isSplit && settings.splitEditorSide === 'right'}
+					class:editing={isEditing}
 					class:has-pinned-toc={isMarkdown && settings.pinnedToc && settings.showToc}
 					class:toc-on-left={isMarkdown && settings.tocSide === 'left'}
 					class:toc-on-right={isMarkdown && settings.tocSide === 'right'}
@@ -2994,10 +2957,10 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 					{/if}
 
 					<!-- Viewer Pane -->
-					<div 
-						bind:this={viewerPaneEl} 
+					<div
+						bind:this={viewerPaneEl}
 						bind:clientWidth={viewerWidth}
-						class="pane viewer-pane" 
+						class="pane viewer-pane"
 						style:flex={isSplit ? 1 - tabManager.activeTab.splitRatio : null}>
 
 						<FindBar
@@ -3008,9 +2971,9 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 							language={settings.language} />
 
 							<div class="viewer-content">
+								<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 								<article
 									bind:this={markdownBody}
-									contenteditable="false"
 									class="markdown-body {COPYABLE_INLINE_CODE_CLASS} {settings.previewFullWidth ? 'full-width' : ''}"
 									class:toc-in-gutter={settings.showToc && !settings.pinnedToc && !isOverhanging}
 									class:table-breakout={settings.previewTableBreakout}
@@ -3021,11 +2984,8 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 									onclick={handleLinkClick}
 									onmousedown={handleLinkMiddleClick}
 									onchange={handleTaskCheckboxChange}
-									onkeydown={(e) => {
-										const target = e.target as HTMLElement;
-										if (target.closest('.frontmatter-panel')) return;
-										if(e.key === 'Enter' || e.key === ' ') handleLinkClick(e as unknown as MouseEvent);
-									}}
+									onpaste={handlePreviewPaste}
+									onkeydown={handlePreviewKeydown}
 									tabindex="-1"
 									style="outline: none; font-family: {previewAppearance.fontFamily}; font-size: {previewAppearance.fontSize * contentZoom}px; flex: 1; --preview-max-width: {layout.maxWidthCss};">
 									{#if frontMatterInfo.exists}
@@ -3129,18 +3089,18 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 
 										</details>
 									{/if}
-									<!--
-										One host per tab, all mounted, only the active one displayed:
-										see `previewHosts`. The children are filled by the block patch,
-										not by Svelte.
-
-										`display`, not `visibility` or a zero height: a hidden host must
-										cost no layout.
-									-->
 									{#each tabManager.tabs as tab (tab.id)}
+										<!-- svelte-ignore a11y_no_static_element_interactions -->
 										<div
 											class="markdown-blocks"
+											contenteditable={!isEditing && !tab.isTruncated && tab.id === tabManager.activeTabId ? 'true' : 'false'}
+											spellcheck="false"
 											style:display={tab.id === tabManager.activeTabId ? null : 'none'}
+											onbeforeinput={handlePreviewBeforeInput}
+											onpaste={handlePreviewPaste}
+											oncut={handlePreviewCut}
+											oncompositionstart={handlePreviewCompositionStart}
+											oncompositionend={handlePreviewCompositionEnd}
 											bind:this={previewHosts[tab.id]}></div>
 									{/each}
 									{#if previewCursorBox}
@@ -3175,13 +3135,13 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 							aria-label={settings.showToc ? t('tooltip.hideTableOfContents', settings.language) : t('tooltip.showTableOfContents', settings.language)}
 							onmouseenter={(e) => {
 								const rect = e.currentTarget.getBoundingClientRect();
-								tooltip = { 
-									show: true, 
-									text: settings.showToc ? t('tooltip.hideTableOfContents', settings.language) : t('tooltip.showTableOfContents', settings.language), 
+								tooltip = {
+									show: true,
+									text: settings.showToc ? t('tooltip.hideTableOfContents', settings.language) : t('tooltip.showTableOfContents', settings.language),
 									shortcut: '',
-									html: '', 
-									isFootnote: false, 
-									x: settings.tocSide === 'left' ? rect.right + 8 : rect.left - 8, 
+									html: '',
+									isFootnote: false,
+									x: settings.tocSide === 'left' ? rect.right + 8 : rect.left - 8,
 									y: rect.top + rect.height / 2,
 									align: settings.tocSide === 'left' ? 'right' : 'left'
 								};
@@ -3197,7 +3157,7 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 								bind:this={tocWrapperEl}
 								transition:fly={{ x: settings.tocSide === 'left' ? -settings.tocWidth : settings.tocWidth, duration: 300, opacity: 1, easing: cubicOut }}
 								class="toc-overlay-wrapper"
-								class:is-overhanging={isOverhanging} 
+								class:is-overhanging={isOverhanging}
 								class:is-pinned={settings.pinnedToc}
 								class:is-resizing={isTocResizing}
 								class:on-right={settings.tocSide === 'right'}>
@@ -3216,27 +3176,17 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 									onpointerdown={startTocResize}
 									onkeydown={handleTocResizeKeyDown}></div>
 								<Toc
-									activeLine={viewMode.tocActiveLine} 
-										{markdownBody} 
+									activeLine={viewMode.tocActiveLine}
+										{markdownBody}
 										contentRoot={previewBlocks}
 										previewRevision={previewPatch.revision}
-										onBeforeJump={pushScrollHistory} 
-										{foldOverrides} 
-										ontoggleFold={(key: string, recursive: boolean) => (recursive ? toggleFoldRecursive : toggleFold)(foldHost, key)} 
+										onBeforeJump={pushScrollHistory}
+										{foldOverrides}
+										ontoggleFold={(key: string, recursive: boolean) => (recursive ? toggleFoldRecursive : toggleFold)(foldHost, key)}
 										oncopyref={(text: string, slug: string) => copyHeadingReference(text, slug)}
 										onjump={(id: string, text: string, sourceLine: RendererLine | null) => {
-											// A floating outline that is covering the text has done its
-											// job the moment you pick an entry: it exists to be called
-											// up, used once and dismissed. Pinned it is a permanent
-											// sidebar and stays; not overhanging it is sitting in the
-											// margin harming nothing, and closing it would take away a
-											// behaviour that was already fine.
 											if (tocAutoCollapses(() => isOverhanging, settings.pinnedToc)) settings.showToc = false;
 											if (hasEditorPane && editorPane) {
-												// Same renderer-to-buffer shift as the context menu: the
-												// outline reads `data-sourcepos` too, and has been landing
-												// short by the front matter's height for as long as both
-												// have existed.
 												editorPane.revealHeader(
 													sourceLine === null ? null : lineCoords.toBufferLine(sourceLine),
 													text,
@@ -3249,12 +3199,12 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 												x: e.clientX,
 												y: e.clientY,
 												items: [
-													{ 
+													{
 														label: t('menu.copyReference', settings.language),
 														onClick: () => {
 															copyHeadingReference(item.text, item.id);
 															docContextMenu.show = false;
-														} 
+														}
 													}
 												]
 											};
@@ -3284,9 +3234,9 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 	{/if}
 	</div>
 
-	<div 
-		class="tooltip align-{tooltip.align} {tooltip.show ? 'visible' : ''}" 
-		class:footnote-tooltip={tooltip.isFootnote} 
+	<div
+		class="tooltip align-{tooltip.align} {tooltip.show ? 'visible' : ''}"
+		class:footnote-tooltip={tooltip.isFootnote}
 		style="left: {tooltip.x}px; top: {tooltip.y}px;">
 		{#if tooltip.isFootnote}
 			{@html tooltip.html}
@@ -3298,8 +3248,6 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 		{/if}
 	</div>
 
-	<!-- Before the modals: installing runs the unsaved-tab review, whose dialogs
-	     share this z-index, so they have to come later to be on top. -->
 	<UpdateDialog settleForExit={settleForUpdate} />
 
 	<Modal
@@ -3344,19 +3292,19 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 
 	<div class="toast-container">
 		{#each toasts as toast (toast.id)}
-			<Toast 
-				message={toast.message} 
-				type={toast.type} 
+			<Toast
+				message={toast.message}
+				type={toast.type}
 				sticky={toast.sticky}
 				onremove={() => removeToast(toast.id)} />
 		{/each}
 	</div>
 
 	{#if zoomData}
-		<ZoomOverlay 
-			src={zoomData.src} 
-			html={zoomData.html} 
-			onclose={() => zoomData = null} 
+		<ZoomOverlay
+			src={zoomData.src}
+			html={zoomData.html}
+			onclose={() => zoomData = null}
 		/>
 	{/if}
 
@@ -3386,10 +3334,6 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 
 <ContextMenu {...docContextMenu} onhide={() => (docContextMenu.show = false)} />
 
-<!-- What a PDF is rendered from: empty on screen, filled for the duration of a
-     print by `exportAsPdf`. It is a sibling of the app's own markup so that the
-     print sheet can hide everything else under `#app` in one rule, rather than
-     naming each part of the interface (#668). -->
 <article id="print-root" class="markdown-body" bind:this={printRootEl}></article>
 
 <style>
@@ -3406,12 +3350,6 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 		overflow: hidden;
 	}
 
-	/*
-	 * The article is the scroller, so anything it clips cannot be wider than it.
-	 * It fills the pane and its padding centres the text column instead of a
-	 * `max-width` doing so; that leaves the side margins inside the article for
-	 * a wide table to extend into (#811).
-	 */
 	.viewer-content {
 		container-type: inline-size;
 	}
@@ -3431,31 +3369,15 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 		overflow-wrap: anywhere;
 	}
 
-	/* An outline floating in the margin keeps a wide table from sliding under it. */
 	.markdown-body.toc-in-gutter {
 		--breakout-inset: calc(var(--toc-width) + var(--gutter));
 	}
 
-	/*
-	 * With Wide Tables Can Exceed Max Width on, a table wider than the column
-	 * grows into the margins, centred on the column, up to `--breakout-inset`
-	 * from the pane edge; past that it scrolls.
-	 * `translate` because only it can use the table's own width: the shift is
-	 * half of what the table exceeds the column by, and 0 for one that fits.
-	 * Nested tables are left out, since their column does not start where the
-	 * text column does. With the setting off, the base rule in styles.css
-	 * keeps the table in the column.
-	 */
 	.viewer-content :global(.markdown-body.table-breakout table:not(:is(li, blockquote, td, th, details, .markdown-alert, .footnotes) table)) {
 		max-width: max(100%, 100cqi - 2 * var(--breakout-inset));
 		translate: min(0px, (var(--measure) - 2 * var(--gutter)) / 2 - 50%);
 	}
 
-	/*
-	 * With Scroll Wide Tables off, a cell may break inside a word, so the table
-	 * shrinks to fit instead of scrolling. A short column next to a long one
-	 * can then break mid-word too (#927).
-	 */
 	.viewer-content :global(.markdown-body.table-fit table :is(td, th)) {
 		overflow-wrap: anywhere;
 	}
@@ -3494,7 +3416,6 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 		}
 	}
 
-	/* Not under `.markdown-container`: the exported article is outside it. */
 	:global(.markdown-body pre),
 	:global(.markdown-body pre code),
 	:global(.markdown-body pre tt),
@@ -3503,26 +3424,10 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 		font-size: var(--code-font-size, 14px) !important;
 	}
 
-	/*
-	 * The Code Font Size setting is an absolute px, which is what a reader wants
-	 * for code sitting in prose — and wrong for code sitting in a heading, where
-	 * it does not scale with the words around it: 14px inside a 24px `##` (#681),
-	 * 14px inside a 32px `#`. GitHub sizes inline code at 85% of whatever
-	 * contains it, and that is the rule the setting was overriding here.
-	 *
-	 * Scoped to headings so the setting keeps meaning what it says everywhere a
-	 * reader actually reads code, and `!important` because the rule above is —
-	 * specificity alone cannot answer it.
-	 */
 	:global(.markdown-body :is(h1, h2, h3, h4, h5, h6) code) {
 		font-size: 0.85em !important;
 	}
 
-	/*
-	 * The shared cursor in the preview (#799), drawn like the editor's: a caret
-	 * and a faint current-line band. It does not blink, which is what says the
-	 * preview is not the place to type.
-	 */
 	.preview-cursor {
 		position: absolute;
 		left: 0;
@@ -3555,8 +3460,6 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 		--measure: 100cqi;
 	}
 
-
-
 	:global(.youtube-link) {
 		display: block;
 		max-width: 100%;
@@ -3571,18 +3474,6 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 		border-radius: 8px;
 	}
 
-	/*
-	 * A measurable position for a soft line break, so split-view scroll sync
-	 * can resolve a line inside a long paragraph instead of interpolating
-	 * across the whole block. See `processSoftLineAnchors`.
-	 *
-	 * `inline-block` is the point — it is what gives the element a CSS box, and
-	 * therefore an `offsetTop` the anchor lookup can read. Everything else here
-	 * is about taking that box back out of the layout: no width, no height, and
-	 * `vertical-align: top` so a zero-height box cannot sit on the baseline and
-	 * push the line it is on. It holds no text, so selection and copy step over
-	 * it.
-	 */
 	:global(.source-line-anchor) {
 		display: inline-block;
 		width: 0;
@@ -3621,7 +3512,7 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 		text-overflow: ellipsis;
 		transform: translateX(-50%) translateY(calc(-100% + 4px));
 		opacity: 0;
-		transition: 
+		transition:
 			opacity 0.15s ease,
 			transform 0.15s ease,
 			left 0.15s ease,
@@ -3673,7 +3564,6 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 		align-items: flex-end;
 	}
 
-
 	.tooltip.footnote-tooltip {
 		white-space: normal;
 		max-width: 500px;
@@ -3683,21 +3573,21 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 		box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2);
 		transform: translate(-50%, calc(-100% + 4px));
 		margin-top: -8px;
-		display: block; /* reset flex for footnotes */
+		display: block;
 	}
 
 	.tooltip.footnote-tooltip.visible {
 		transform: translate(-50%, -100%);
 	}
-	
+
 	:global(.tooltip.footnote-tooltip p) {
 		margin: 0;
 		padding: 0;
 	}
 
-    :global(.tooltip.footnote-tooltip p + p) {
-        margin-top: 8px;
-    }
+	:global(.tooltip.footnote-tooltip p + p) {
+		margin-top: 8px;
+	}
 
 	.tooltip.footnote-tooltip::after {
 		content: '';
@@ -3709,7 +3599,6 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 		border-right: 6px solid transparent;
 		border-top: 6px solid var(--color-canvas-overlay);
 	}
-
 
 	.drag-overlay {
 		position: fixed;
@@ -3815,9 +3704,7 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 			stroke-dashoffset: -124;
 		}
 	}
-	/* Layout System */
-	/* Absolute, not fixed: with no z-index it opens no stacking context, so
-	   menus inside it still stack against the title bar and the tab column. */
+
 	.content-area.beside-tab-column {
 		position: absolute;
 		top: 0;
@@ -3838,14 +3725,6 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 		overflow: hidden;
 	}
 
-	/**
-	 * Swapping the panes reverses the row rather than reordering the markup
-	 * (#184). The editor keeps its place in the DOM, so focus order, the drag
-	 * hit test — which reads each pane's own `getBoundingClientRect()` — and
-	 * every `.editor-pane` / `.viewer-pane` rule carry over untouched. The
-	 * padding that a pinned outline adds is on the container and is unaffected
-	 * by the direction, so the outline stays on the side it is pinned to.
-	 */
 	.layout-container.editor-on-right,
 	.drag-zones.editor-on-right {
 		flex-direction: row-reverse;
@@ -3869,7 +3748,6 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 		overflow: hidden;
 	}
 
-	/* View Mode */
 	.layout-container:not(.split):not(.editing) .editor-pane {
 		width: 0 !important;
 		flex: 0 !important;
@@ -3881,7 +3759,6 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 		flex: 1 !important;
 	}
 
-	/* Edit Mode */
 	.layout-container:not(.split).editing .editor-pane {
 		width: 100%;
 		flex: 1 !important;
@@ -3935,13 +3812,6 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 		font-family: var(--win-font);
 	}
 
-	/*
-	 * `.layout-container` is absolutely positioned from top: 0, so a bar in
-	 * normal flow would end up underneath it. Pinned below the 36px title bar
-	 * and the pane's top chrome (`style:top`), the way editors surface
-	 * file-changed-on-disk notices.
-	 * Absolute inside `.content-area`, so it spans the document beside a tab column.
-	 */
 	.external-change-bar {
 		position: absolute;
 		top: 36px;
@@ -3959,10 +3829,12 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 		font-family: var(--win-font), sans-serif;
 		font-size: 13px;
 	}
+
 	.external-change-text {
 		flex: 1;
 		min-width: 0;
 	}
+
 	.external-change-action {
 		flex: none;
 		padding: 4px 10px;
@@ -3974,12 +3846,15 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 		font-size: 12px;
 		cursor: pointer;
 	}
+
 	.external-change-action:hover {
 		background: color-mix(in srgb, var(--color-accent-fg) 8%, var(--color-canvas-default));
 	}
+
 	.external-change-action.primary {
 		border-color: color-mix(in srgb, var(--color-accent-fg) 40%, transparent);
 	}
+
 	.toast-container {
 		position: fixed;
 		bottom: 24px;
@@ -3990,6 +3865,7 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 		align-items: flex-end;
 		pointer-events: none;
 	}
+
 	.top-fade-mask {
 		position: absolute;
 		top: 0;
@@ -4016,13 +3892,6 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 		transition: box-shadow 0.3s ease, border-color 0.3s ease;
 	}
 
-	/*
-	 * The gap between a pinned outline and the editor's text is the preview's:
-	 * the same `clamp()` as `.markdown-body`'s `--gutter`. On the left the
-	 * folding chevrons already stand in it, so they are taken off. In split
-	 * view only the pane beside the outline gets it; the other side of the
-	 * editor is the divider.
-	 */
 	.layout-container.editing.has-pinned-toc.toc-on-left:not(.editor-on-right) .editor-pane {
 		padding-left: max(0px, clamp(24px, 5vw, 50px) - var(--editor-folding-width, 0px));
 	}
@@ -4041,7 +3910,7 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 		border-right-color: var(--color-border-default);
 		box-shadow: 10px 0 30px rgba(0, 0, 0, 0.12);
 	}
-	
+
 	.toc-overlay-wrapper.is-overhanging.on-right:not(.is-pinned) {
 		border-left-color: var(--color-border-default);
 		box-shadow: -10px 0 30px rgba(0, 0, 0, 0.12);
@@ -4049,12 +3918,6 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 
 	.toc-toggle-floating {
 		position: absolute;
-		/*
-		 * 36px of title bar, a 12px inset, and however tall the editor toolbar
-		 * is right now — 0 when there isn't one. See `paneTopChrome`: the last
-		 * term is measured because the toolbar's height is the toolbar's to
-		 * decide, and a copy of it here would silently go stale.
-		 */
 		top: calc(48px + var(--pane-top-chrome, 0px));
 		left: 8px;
 		width: 28px;
@@ -4071,7 +3934,7 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 		color: var(--color-fg-muted);
 		cursor: pointer;
 		z-index: 1001;
-		transition: 
+		transition:
 			left 0.3s cubic-bezier(0.4, 0, 0.2, 1),
 			background-color 0.2s ease,
 			border-color 0.2s ease,
@@ -4083,17 +3946,6 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 		padding: 0;
 	}
 
-	/**
-	 * Expanded, the button floats over the OUTLINE, which has no editor toolbar
-	 * on it — so the offset that clears one has nothing to clear and pushes the
-	 * button down onto the outline's first entry instead. 48px puts it back in
-	 * the panel's own header band, whose buttons sit at the far end (right when
-	 * the outline is on the left, left when it is on the right), leaving this
-	 * end of that band empty.
-	 *
-	 * Collapsed it keeps the offset, because there it really is floating over
-	 * the editor pane and the toolbar really is above it.
-	 */
 	.toc-toggle-floating.expanded {
 		left: 24px;
 		top: 48px;
@@ -4129,7 +3981,7 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 		transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 		transform: rotate(0deg);
 	}
-	
+
 	.toc-toggle-floating.on-right svg {
 		transform: rotate(180deg);
 	}
@@ -4137,7 +3989,7 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 	.toc-toggle-floating.expanded svg {
 		transform: rotate(180deg);
 	}
-	
+
 	.toc-toggle-floating.on-right.expanded svg {
 		transform: rotate(0deg);
 	}
@@ -4147,7 +3999,6 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 	.layout-container.toc-resizing .toc-toggle-floating {
 		transition: none !important;
 	}
-
 
 	.layout-container.has-pinned-toc.toc-on-left {
 		padding-left: var(--toc-width);

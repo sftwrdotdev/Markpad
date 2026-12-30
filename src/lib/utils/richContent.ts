@@ -12,6 +12,7 @@ import {
 	rememberDiagramSource,
 } from './mermaidPrint.js';
 import { invalidateAnchorMemos } from './previewAnchor.js';
+import { codeBlockStartLine } from './previewEdit.js';
 import { highlightedCode, renderedMath } from './richContentCache.js';
 
 /**
@@ -233,9 +234,9 @@ export interface RenderRichContentOptions {
 	/** Mermaid's own theme name, from `resolveMermaidTheme`. */
 	mermaidTheme: string;
 	/**
-	 * Wires the language label up as a copy button. Omitted by the export: an
-	 * exported file cannot run script at all (its policy grants no script
-	 * privilege), so a handler there would be a button that does nothing.
+	 * Wires the header copy button. Omitted by the export: an exported file
+	 * cannot run script at all (its policy grants no script privilege), so a
+	 * handler there would be a button that does nothing.
 	 */
 	onCopyCode?: (code: string, label: HTMLElement) => void;
 	/** Copy a diagram as an image. Omitted for an exported file, like `onCopyCode`. */
@@ -246,6 +247,12 @@ export interface RenderRichContentOptions {
 	 * carry numbers into a file or onto paper.
 	 */
 	lineNumbers?: boolean;
+	/** Render code blocks collapsed by default with an expandable header bar. */
+	collapseCodeBlocks?: boolean;
+	/** 1-based renderer start lines of code blocks that should start expanded. */
+	expandedCodeLines?: ReadonlySet<number>;
+	/** Notifies the viewer whenever a code block is expanded or collapsed. */
+	onCodeBlockToggle?: (startLine: number, expanded: boolean) => void;
 	/** Injected so diagram ids are deterministic under test. */
 	idFactory?: (index: number) => string;
 	onError?: (error: unknown) => void;
@@ -255,21 +262,6 @@ function defaultIdFactory(index: number): string {
 	return `mermaid-${Date.now()}-${index}-${Math.floor(Math.random() * 10000)}`;
 }
 
-/**
- * A rendered diagram stands in for the `<pre>` it replaced, so it has to
- * inherit that block's source range.
- *
- * Without it a diagram is the one thing in the preview that maps to no source
- * line at all — not even through a descendant, because the whole subtree is
- * replaced by Mermaid's SVG. Both halves of scroll sync then treat several
- * hundred pixels of preview as belonging to whatever block is nearest, and the
- * panes disagree by the height of the diagram for as long as it is on screen.
- *
- * Exported because `processMarkdownHtml` replaces elements the same way — an
- * `<img>` whose src is a video or audio file becomes a fresh `<video>` /
- * `<audio>`, a YouTube `<img>`/`<a>` becomes a thumbnail link — and the same
- * gap costs the same thing there.
- */
 /**
  * Enrichment replaces some blocks with a node of its own (a Mermaid diagram)
  * or moves them into one (a code block's shell). `previewPatch.ts` holds on to
@@ -283,7 +275,63 @@ export function carrySourcepos(from: Element, to: Element) {
 }
 
 const COPY_ICON_SVG =
-	'<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>';
+	'<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>';
+
+const CODE_ICON_SVG =
+	'<svg class="code-block-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="16 18 22 12 16 6"></polyline><polyline points="8 6 2 12 8 18"></polyline></svg>';
+
+const CHEVRON_DOWN_SVG =
+	'<svg class="code-block-chevron" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>';
+
+const LANGUAGE_DISPLAY_NAMES: Readonly<Record<string, string>> = {
+	csharp: 'C#',
+	cs: 'C#',
+	'c#': 'C#',
+	cpp: 'C++',
+	'c++': 'C++',
+	c: 'C',
+	javascript: 'JavaScript',
+	js: 'JavaScript',
+	typescript: 'TypeScript',
+	ts: 'TypeScript',
+	tsx: 'TSX',
+	jsx: 'JSX',
+	python: 'Python',
+	py: 'Python',
+	rust: 'Rust',
+	rs: 'Rust',
+	go: 'Go',
+	java: 'Java',
+	kotlin: 'Kotlin',
+	swift: 'Swift',
+	html: 'HTML',
+	css: 'CSS',
+	scss: 'SCSS',
+	json: 'JSON',
+	yaml: 'YAML',
+	yml: 'YAML',
+	xml: 'XML',
+	sql: 'SQL',
+	bash: 'Bash',
+	sh: 'Shell',
+	shell: 'Shell',
+	zsh: 'Zsh',
+	powershell: 'PowerShell',
+	ps1: 'PowerShell',
+	markdown: 'Markdown',
+	md: 'Markdown',
+	svelte: 'Svelte',
+	php: 'PHP',
+	ruby: 'Ruby',
+	rb: 'Ruby',
+	dockerfile: 'Dockerfile',
+};
+
+function formatCodeLanguage(language: string): string {
+	const trimmed = language.trim();
+	if (!trimmed) return 'Code';
+	return LANGUAGE_DISPLAY_NAMES[trimmed.toLowerCase()] ?? trimmed;
+}
 
 /**
  * Everything in `root`'s subtree matching `selector`, and `root` itself if it
@@ -313,6 +361,7 @@ function lineNumberGutter(doc: Document, code: string): HTMLElement {
 	const gutter = doc.createElement('span');
 	gutter.className = 'code-gutter';
 	gutter.setAttribute('aria-hidden', 'true');
+	gutter.setAttribute('contenteditable', 'false');
 	gutter.textContent = Array.from({ length: lines }, (_, i) => i + 1).join('\n');
 	return gutter;
 }
@@ -405,44 +454,6 @@ export async function renderRichContent(options: RenderRichContentOptions): Prom
 	const languageOf = (block: Element) =>
 		Array.from(block.classList).find((c) => c.startsWith('language-'))?.replace('language-', '') ?? '';
 
-	/**
-	 * Diagrams already on screen that were drawn for a different theme.
-	 *
-	 * Mermaid bakes its colours into the SVG, so a theme change has to draw them
-	 * again — and until this existed, nothing did. The loop below finds diagrams
-	 * by `pre code`, and a diagram that has been drawn once has no `<pre>` left:
-	 * this function replaced it with the `.mermaid-diagram` container. While the
-	 * preview was `{@html sanitizedHtml}` that was invisible, because every
-	 * render put the whole document back as source; the block patch keeps the
-	 * enriched nodes instead, so from #632 on a theme change reached no diagram
-	 * at all, in any mode. The source is on the container already —
-	 * `mermaidPrint.ts` keeps it there so the PDF path can rebuild the diagram
-	 * with a light theme — and the theme it was drawn for is kept beside it.
-	 *
-	 * Collected BEFORE the loop, so the containers the loop is about to build
-	 * are not scanned as if they were stale. On the keystroke path the roots are
-	 * the blocks the patch just inserted, which are freshly parsed markup with
-	 * no rendered diagram in them, so this is one selector that matches nothing.
-	 *
-	 * What a theme change costs, measured in Chromium over the real pipeline
-	 * (comrak -> `processMarkdownHtml` -> `sanitizeMarkdownHtml` -> the block patch
-	 * -> here) in a 1000x800 preview box, as one whole-article
-	 * `renderRichContent` with highlight.js and the display-maths memo already
-	 * warm, two runs:
-	 *
-	 *                                 diagrams   theme moved   theme unchanged
-	 *     samples/katex-stress.md            0    8.6-10.6ms       11.9-12.2ms
-	 *     samples/markdown-syntax.md         4   61.2-76.1ms         2.6-3.0ms
-	 *     samples/stress-test.md             3  107.5-121.2ms      12.5-12.8ms
-	 *
-	 * So the diagrams are the whole of it: katex-stress has none and its two
-	 * columns are the same number, which is `renderMathInElement` scanning a
-	 * document with no memo behind it. Toggling back to a theme the diagram
-	 * cache has already seen costs 9.8-30.1ms rather than the figures above.
-	 * The right-hand column is what a mode toggle used to pay for nothing —
-	 * the theme effect re-ran on every one of them, drawing no diagram because
-	 * it could not find any.
-	 */
 	const staleDiagrams = roots
 		.flatMap((root) => selfAndDescendants(root, '.mermaid-diagram'))
 		.filter(
@@ -471,24 +482,8 @@ export async function renderRichContent(options: RenderRichContentOptions): Prom
 		const preEl = codeEl.parentElement as HTMLPreElement;
 		const language = languageOf(codeEl);
 
-		// Only highlight if explicit language is specified, and only if it names a
-		// grammar highlight.js has. `highlightElement` used to decide that itself:
-		// for an unknown language its `blockLanguage` falls back to "no-highlight"
-		// and it returns having touched nothing. `hljs.highlight` instead throws,
-		// so the same question has to be asked out here — and asking it is also
-		// what keeps a fenced `admonition` block from throwing an exception on
-		// every keystroke, since a throw is the one result the memo cannot store.
 		if (language && hljs?.getLanguage(language)) {
 			try {
-				// `hljs.highlight(code, …)` rather than `hljs.highlightElement(el)`:
-				// the element form has no result to keep, and this pass runs over
-				// every block in the document on every keystroke. What the element
-				// form did around the highlighting itself is done here — the `hljs`
-				// class the stylesheet's rules hang off, and nothing else. It also
-				// added the canonical `language-<name>` for an alias
-				// (`language-js` → `language-javascript`); no stylesheet, export or
-				// test reads that class, and the label below deliberately shows the
-				// name the author wrote.
 				const code = codeEl.textContent || '';
 				codeEl.innerHTML = highlightedCode(language, code, () =>
 					hljs.highlight(code, { language, ignoreIllegals: true }).value,
@@ -503,58 +498,180 @@ export async function renderRichContent(options: RenderRichContentOptions): Prom
 		if (preEl && preEl.tagName === 'PRE') {
 			preEl.querySelectorAll('.lang-label').forEach((l) => l.remove());
 			const codeContent = codeEl.textContent || '';
-			const existingWrapper = preEl.parentElement?.classList.contains('code-block-shell')
-				? (preEl.parentElement as HTMLDivElement)
-				: null;
-			existingWrapper?.querySelectorAll(':scope > .lang-label').forEach((l) => l.remove());
 
-			const wrapper = existingWrapper ?? doc.createElement('div');
-			if (!existingWrapper) {
-				wrapper.className = 'code-block-shell';
-				preEl.replaceWith(wrapper);
-				wrapper.appendChild(preEl);
-				replacedBy.set(preEl, wrapper);
-			}
+			if (options.collapseCodeBlocks) {
+				const existingInner = preEl.parentElement?.classList.contains('code-block-inner')
+					? (preEl.parentElement as HTMLDivElement)
+					: null;
+				const existingBody = existingInner?.parentElement?.classList.contains('code-block-body')
+					? (existingInner.parentElement as HTMLDivElement)
+					: null;
+				const existingWrapper = existingBody?.parentElement?.classList.contains('code-block-shell')
+					? (existingBody.parentElement as HTMLDivElement)
+					: null;
 
-			const label = doc.createElement('button');
-			label.className = 'lang-label';
-			label.title = 'Click to copy code';
-			const onCopyCode = options.onCopyCode;
-			if (onCopyCode) label.onclick = () => onCopyCode(codeContent, label);
+				const wrapper = existingWrapper ?? doc.createElement('div');
+				const body = existingBody ?? doc.createElement('div');
+				const inner = existingInner ?? doc.createElement('div');
 
-			// The icon is always there: a bare language name read as a caption,
-			// not as a button, so the copy went unnoticed. The name stays as text
-			// beside it — the icon has no text — so the label's `textContent` is
-			// still exactly the language the author wrote.
-			label.innerHTML = COPY_ICON_SVG;
-			if (language) {
-				const name = doc.createElement('span');
-				name.className = 'lang-label-name';
-				name.textContent = language;
-				label.appendChild(name);
-			}
-			wrapper.appendChild(label);
+				if (!existingWrapper) {
+					wrapper.className = 'code-block-shell';
+					body.className = 'code-block-body';
+					inner.className = 'code-block-inner';
+					preEl.replaceWith(wrapper);
+					inner.appendChild(preEl);
+					body.appendChild(inner);
+					wrapper.appendChild(body);
+					replacedBy.set(preEl, wrapper);
 
-			// Dropped before it is drawn again, so a block enriched twice (a theme
-			// change re-runs the whole article) never carries two gutters, and a
-			// toggle turned off takes the first one away.
-			wrapper.querySelectorAll('.code-gutter').forEach((g) => { if (g.parentNode === wrapper) g.remove(); });
-			if (options.lineNumbers) {
-				preEl.classList.add('has-code-gutter');
-				// In the shell, not the <pre>: the <pre> scrolls sideways and
-				// would carry the numbers off with the code, as the language
-				// label would be carried off if it lived there.
-				wrapper.insertBefore(lineNumberGutter(doc, codeContent), preEl.nextSibling);
+					const startLine = codeBlockStartLine(preEl);
+					const startExpanded = startLine !== null && options.expandedCodeLines?.has(startLine) === true;
+					wrapper.classList.toggle('is-collapsed', !startExpanded);
+				}
+
+				for (const child of Array.from(wrapper.childNodes)) {
+					if (
+						child.nodeType === 1 &&
+						((child as Element).classList.contains('code-block-header') ||
+							(child as Element).classList.contains('lang-label'))
+					) {
+						(child as Element).remove();
+					}
+				}
+
+				const header = doc.createElement('div');
+				header.className = 'code-block-header is-collapsible';
+				header.setAttribute('contenteditable', 'false');
+
+				const title = doc.createElement('div');
+				title.className = 'code-block-title';
+				title.innerHTML = CODE_ICON_SVG;
+
+				const langSpan = doc.createElement('span');
+				langSpan.className = 'code-block-lang';
+				langSpan.textContent = formatCodeLanguage(language);
+				title.appendChild(langSpan);
+				header.appendChild(title);
+
+				const actions = doc.createElement('div');
+				actions.className = 'code-block-actions';
+
+				const onCopyCode = options.onCopyCode;
+				if (onCopyCode) {
+					const copyBtn = doc.createElement('button');
+					copyBtn.type = 'button';
+					copyBtn.className = 'code-block-copy lang-label';
+					copyBtn.title = 'Click to copy code';
+					copyBtn.setAttribute('aria-label', 'Copy code');
+					copyBtn.innerHTML = COPY_ICON_SVG;
+					copyBtn.onclick = (e) => {
+						e.stopPropagation();
+						onCopyCode(codeEl.textContent || '', copyBtn);
+					};
+					actions.appendChild(copyBtn);
+				}
+
+				const toggleBtn = doc.createElement('button');
+				toggleBtn.type = 'button';
+				toggleBtn.className = 'code-block-toggle';
+				toggleBtn.innerHTML = CHEVRON_DOWN_SVG;
+
+				const syncToggleState = () => {
+					const collapsed = wrapper.classList.contains('is-collapsed');
+					toggleBtn.setAttribute('aria-expanded', String(!collapsed));
+					const actionLabel = collapsed ? 'Expand code block' : 'Collapse code block';
+					toggleBtn.title = actionLabel;
+					toggleBtn.setAttribute('aria-label', actionLabel);
+				};
+
+				const toggle = () => {
+					const collapsed = wrapper.classList.toggle('is-collapsed');
+					syncToggleState();
+					invalidateAnchorMemos();
+					const currentStartLine = codeBlockStartLine(preEl);
+					if (currentStartLine !== null) options.onCodeBlockToggle?.(currentStartLine, !collapsed);
+				};
+
+				syncToggleState();
+				toggleBtn.onclick = (e) => {
+					e.stopPropagation();
+					toggle();
+				};
+				header.onclick = (e) => {
+					if ((e.target as Element | null)?.closest('.code-block-copy')) return;
+					e.stopPropagation();
+					toggle();
+				};
+				actions.appendChild(toggleBtn);
+				header.appendChild(actions);
+				wrapper.insertBefore(header, body);
+
+				for (const child of Array.from(inner.childNodes)) {
+					if (child.nodeType === 1 && (child as Element).classList.contains('code-gutter')) {
+						(child as Element).remove();
+					}
+				}
+				for (const child of Array.from(wrapper.childNodes)) {
+					if (child.nodeType === 1 && (child as Element).classList.contains('code-gutter')) {
+						(child as Element).remove();
+					}
+				}
+				if (options.lineNumbers) {
+					preEl.classList.add('has-code-gutter');
+					inner.insertBefore(lineNumberGutter(doc, codeContent), preEl.nextSibling);
+				} else {
+					preEl.classList.remove('has-code-gutter');
+				}
 			} else {
-				preEl.classList.remove('has-code-gutter');
+				let wrapper = preEl.parentElement?.classList.contains('code-block-shell')
+					? (preEl.parentElement as HTMLDivElement)
+					: null;
+				if (!wrapper) {
+					wrapper = doc.createElement('div');
+					wrapper.className = 'code-block-shell';
+					preEl.replaceWith(wrapper);
+					wrapper.appendChild(preEl);
+					replacedBy.set(preEl, wrapper);
+				}
+				for (const child of Array.from(wrapper.childNodes)) {
+					if (
+						child.nodeType === 1 &&
+						((child as Element).classList.contains('lang-label') ||
+							(child as Element).classList.contains('code-gutter'))
+					) {
+						(child as Element).remove();
+					}
+				}
+				const label = doc.createElement('button');
+				label.className = 'lang-label';
+				label.innerHTML = COPY_ICON_SVG;
+				if (language) {
+					const name = doc.createElement('span');
+					name.className = 'lang-label-name';
+					name.textContent = language;
+					label.appendChild(name);
+				}
+				label.title = 'Click to copy code';
+				const onCopyCode = options.onCopyCode;
+				if (onCopyCode) {
+					label.onclick = (e) => {
+						e.stopPropagation();
+						onCopyCode(codeContent, label);
+					};
+				}
+				wrapper.appendChild(label);
+				if (options.lineNumbers) {
+					preEl.classList.add('has-code-gutter');
+					wrapper.insertBefore(lineNumberGutter(doc, codeContent), preEl.nextSibling);
+				} else {
+					preEl.classList.remove('has-code-gutter');
+				}
 			}
 		}
 	}
 
 	// KaTeX only when there is math: a `data-math` block, or the `\(`/`\[`
-	// delimiters `processMarkdownHtml` mints (MATH_DELIMITERS). `textContent`
-	// also sees code, so a regex in a code block loads KaTeX for nothing — the
-	// auto-renderer skips `<pre>`/`<code>` either way.
+	// delimiters `processMarkdownHtml` mints (MATH_DELIMITERS).
 	const mathElements = roots.flatMap((root) => selfAndDescendants(root, '[data-math]'));
 	const hasDelimiters = roots.some((root) => /\\[([]/.test(root.textContent ?? ''));
 	let math = libraries ?? mathLibraries.loaded;
@@ -574,15 +691,13 @@ export async function renderRichContent(options: RenderRichContentOptions): Prom
 			const isDisplay = el.getAttribute('data-math') === 'display';
 			const mathSource = el.getAttribute('data-math-source') || el.textContent || '';
 			try {
-				// `renderToString` rather than `render`, for the memo: the string is
-				// the whole result, and typing a character somewhere else in the
-				// document leaves every formula's source exactly as it was.
 				el.innerHTML = renderedMath(mathSource, isDisplay, () =>
 					katex.renderToString(mathSource, {
 						displayMode: isDisplay,
 						throwOnError: false,
 					}),
 				);
+				if (options.collapseCodeBlocks) el.setAttribute('contenteditable', 'false');
 			} catch (e) {
 				options.onError?.(e);
 				console.error('KaTeX rendering error:', e);
@@ -590,49 +705,36 @@ export async function renderRichContent(options: RenderRichContentOptions): Prom
 		}
 	}
 
-	// The one pass with no memo behind it (see #614: there is no seam to
-	// memoise without re-implementing KaTeX's delimiter scanner), so it is also
-	// the one that gains most from being handed a paragraph instead of a
-	// document. Per root, because the scanner walks a subtree.
 	if (renderMathInElement && hasDelimiters) {
 		for (const root of roots) {
 			renderMathInElement(root, {
 				delimiters: MATH_DELIMITERS,
 				throwOnError: false,
 			});
+			if (options.collapseCodeBlocks) {
+				for (const formula of selfAndDescendants(root, '.katex')) {
+					formula.setAttribute('contenteditable', 'false');
+				}
+			}
 		}
 	}
 
-	// Only when there is something to draw: this function runs once per
-	// keystroke, and a document with no diagram in it never loads Mermaid.
-	// Asking first is one selector over a list already in hand.
 	const diagramBlocks = codeBlocks.filter(isDiagram);
 	if (diagramBlocks.length === 0 && staleDiagrams.length === 0) return;
 	let mermaid = libraries ? libraries.mermaid : diagrams.loaded;
 	try {
 		mermaid ??= await diagrams.load();
 	} catch (error) {
-		// The blocks stay as source; the next render asks again.
 		options.onError?.(error);
 		console.error('Failed to load Mermaid:', error);
 		return;
 	}
 	let diagramIndex = 0;
 
-	/**
-	 * The drawing itself, shared by the two callers below so a re-coloured
-	 * diagram is memoised, sanitized and identified exactly like a fresh one.
-	 *
-	 * The cache holds a *template* rather than the SVG: the id is stamped into
-	 * it, so a reused diagram is as uniquely identified as a fresh one. See
-	 * `diagramCache.ts` for why that is the whole difficulty.
-	 */
 	const drawDiagram = async (source: string, svgId: string): Promise<string> => {
 		const cached = lookupDiagramTemplate(source, options.mermaidTheme);
 		if (cached !== null) return fillDiagramTemplate(cached, svgId);
 		const { svg } = await drawInTurn(mermaid, options.mermaidTheme, svgId, source);
-		// A source that contains the render id would have its own text rewritten
-		// by the substitution, so that one is left uncached.
 		if (!source.includes(svgId)) {
 			const template = templateDiagramSvg(svg, svgId);
 			if (template !== null) storeDiagramTemplate(source, options.mermaidTheme, template);
@@ -644,12 +746,10 @@ export async function renderRichContent(options: RenderRichContentOptions): Prom
 		const source = readDiagramSource(container) as string;
 		try {
 			container.innerHTML = sanitizeDiagramSvg(await drawDiagram(source, idFactory(diagramIndex++)));
+			if (options.collapseCodeBlocks) container.setAttribute('contenteditable', 'false');
 			addDiagramCopyButton(doc, container as HTMLElement, options.onCopyDiagram);
 			rememberDiagramSource(container, source, options.mermaidTheme);
 		} catch (error) {
-			// A diagram that fails to draw keeps the rendering it has. A diagram
-			// in the previous theme's colours still beats an empty box, which is
-			// the same call `renderDiagramsForPrint` makes.
 			options.onError?.(error);
 			console.error('Failed to re-render Mermaid diagram for the new theme:', error);
 		}
@@ -664,9 +764,8 @@ export async function renderRichContent(options: RenderRichContentOptions): Prom
 			const container = doc.createElement('div');
 			container.className = 'mermaid-diagram';
 			carrySourcepos(preEl, container);
-			// Kept so the PDF path can rebuild the diagram with a light theme
-			// instead of recolouring Mermaid's output.
 			rememberDiagramSource(container, mermaidCode, options.mermaidTheme);
+			if (options.collapseCodeBlocks) container.setAttribute('contenteditable', 'false');
 			container.innerHTML = sanitizeDiagramSvg(svg);
 			addDiagramCopyButton(doc, container, options.onCopyDiagram);
 			preEl.replaceWith(container);
@@ -676,6 +775,7 @@ export async function renderRichContent(options: RenderRichContentOptions): Prom
 			console.error('Failed to render Mermaid diagram:', error);
 			const errorDiv = doc.createElement('div');
 			errorDiv.className = 'mermaid-error';
+			if (options.collapseCodeBlocks) errorDiv.setAttribute('contenteditable', 'false');
 			carrySourcepos(preEl, errorDiv);
 			errorDiv.style.color = 'red';
 			errorDiv.style.padding = '1em';
@@ -683,7 +783,6 @@ export async function renderRichContent(options: RenderRichContentOptions): Prom
 			preEl.replaceWith(errorDiv);
 			replacedBy.set(preEl, errorDiv);
 		}
-		// Scroll sync's sample table may still hold the `<pre>`.
 		invalidateAnchorMemos();
 	}
 }

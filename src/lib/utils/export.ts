@@ -97,26 +97,6 @@ export interface PdfExportContext extends ExportContext {
 
 const IMAGE_LOAD_TIMEOUT_MS = 3000;
 
-// An exported file leaves the app: it is opened in the user's default browser
-// straight from the export prompt, mailed on, dropped in a shared folder. None
-// of the app's own protections travel with it, so it carries its own policy as
-// a second, independent line of defence behind the sanitizer — a bug in the
-// filter should not be enough to get script into someone else's browser.
-//
-// Everything an export needs is inline or embedded, so the document needs no
-// network privileges beyond images and media. Verified against a real export
-// shape in Chrome (both over http: and as a `file://` document, where the meta
-// tag is enforced the same way):
-//   - `style-src 'unsafe-inline'` keeps the copied stylesheet and the inline
-//     `style` attributes (`max-width:100%` on media) working; without it the
-//     page loses all layout.
-//   - `img-src`/`media-src data:` keeps embedded images and the `mask-image`
-//     data URIs in the copied CSS working; `https:`/`http:` keeps images the
-//     export deliberately leaves remote working.
-//   - the only things the policy blocks are things that were already dead in an
-//     exported file: `asset:` URLs left behind by an image that failed to embed,
-//     and KaTeX's relative `@font-face` URLs, which 404 without the policy too.
-//   - link navigation, `<details>` toggling and text selection are unaffected.
 const EXPORT_CSP = [
 	"default-src 'none'",
 	'img-src data: https: http:',
@@ -127,27 +107,6 @@ const EXPORT_CSP = [
 	"form-action 'none'",
 ].join('; ');
 
-// The app paints itself from CSS variables that are selected by an attribute on
-// the root element: `:root[data-theme="dark"]`, `:root[data-theme="light"]` and
-// — for an imported VS Code theme — `:root[data-theme="vscode"]`, whose rule is
-// generated into a `<style>` tag and therefore travels with the copied
-// stylesheet. Without the attribute on the exported document none of those
-// selectors can ever match, so a file exported from a dark or an imported theme
-// arrived looking like neither.
-//
-// `system` is the deliberate exception. It is not a colour, it is the
-// instruction "use the colours of the machine I am reading this on", and the
-// app implements it by removing the attribute and letting
-// `@media (prefers-color-scheme: dark)` decide. An export carrying no attribute
-// reproduces exactly that: the same document, the same cascade, resolved
-// wherever it is opened. Freezing the exporter's momentary system colour
-// instead would produce a file that disagrees with the author's own screen the
-// next time their machine switches at sunset.
-//
-// The value is validated rather than trusted: it is interpolated into markup,
-// and `data-theme` is a plain string that a future import path could take from
-// a theme file. Anything unexpected degrades to the no-attribute (viewer's
-// system) case rather than escaping the attribute's quotes.
 const SAFE_EXPORT_THEME = /^[A-Za-z0-9_-]{1,32}$/;
 
 export function exportThemeAttribute(theme: string | null | undefined): string {
@@ -170,31 +129,6 @@ export interface ExportDocumentInput {
 	tableZebra: boolean;
 }
 
-/**
- * The `max-width` an exported `.markdown-body` is given.
- *
- * The export used to hard-code `900px`, which was nobody's number: not the
- * user's Preview → Max width (#346–#349, renamed in #456), and not even the
- * app's own default of 880. So a document read at 640 or at 1600 arrived at
- * 900 regardless, and the setting that governs every other rendering of the
- * same document silently stopped at the file dialog. It follows the setting
- * now: one source of truth, and what leaves the app is the measure it was
- * written and read at.
- *
- * `null` is full-width mode, and it becomes `none` rather than the preview's
- * `100%`. The two are equivalent for this element — `.markdown-body` is a block
- * child of `<body>`, so a percentage cap resolves to the width it already has —
- * but `none` says the intended thing without depending on that reasoning, and
- * it cannot interact with `box-sizing` the way a percentage can. `margin: 0
- * auto` then centres nothing (there is no slack to distribute) and the page
- * margin padding still holds the text off the window edge.
- *
- * The value is normalized here rather than trusted, because this is the seam
- * where it stops being a number and becomes a CSS declaration: `previewMaxWidth`
- * is restored from localStorage, and a corrupted or hand-edited key must not be
- * able to interpolate itself raw into the exported stylesheet. An unusable value
- * degrades to the app default the same way the preview's does.
- */
 export function exportContentMaxWidth(contentWidth: number | null): string {
 	return contentWidth === null ? 'none' : `${normalizePreviewMaxWidth(contentWidth)}px`;
 }
@@ -253,6 +187,20 @@ ${appearance}
 }
 .lang-label {
 	display: none !important;
+}
+.code-block-copy,
+.code-block-toggle {
+	display: none !important;
+}
+.code-block-header {
+	cursor: default !important;
+}
+.code-block-shell.is-collapsed > .code-block-body {
+	grid-template-rows: minmax(0, 1fr) !important;
+	opacity: 1 !important;
+	visibility: visible !important;
+	overflow: visible !important;
+	pointer-events: auto !important;
 }
 .export-frontmatter-panel {
 	margin: 0 0 24px 0;
@@ -318,110 +266,30 @@ ${input.articleHtml}
 </html>`;
 }
 
-/**
- * Runs the preview's renderer over the detached export DOM.
- *
- * Placed *after* `sanitizeMarkdownHtml` on purpose, and the document-level
- * filter is deliberately not run again afterwards. Two reasons, and they point
- * the same way:
- *
- *   - The filter's job is to see the untrusted document, which it already did:
- *     everything added from here on is markup Markpad's own libraries generate.
- *     highlight.js re-emits the code block as escaped text; KaTeX builds nodes
- *     itself and runs with its default `trust: false`, so `\href`, `\url` and
- *     `\includegraphics` are inert; Mermaid's SVG goes through
- *     `sanitizeDiagramSvg`, the same filter the preview uses.
- *   - Running the document policy over Mermaid's SVG would destroy it.
- *     `MARKDOWN_SANITIZE_CONFIG` sets `FORBID_TAGS: ['style']`, and Mermaid
- *     ships every diagram's fills, strokes and label colours as a `<style>`
- *     inside the SVG. Strip it and the diagram arrives as an unstyled skeleton.
- *
- * That `<style>` is the one genuinely new thing an export now carries, so it is
- * worth being explicit about why it is acceptable here:
- *
- *   - It is namespaced. Mermaid compiles the block through stylis with a
- *     middleware that prefixes every rule with `#<svg-id>` and drops any at-rule
- *     outside a small allowlist (`@import` and `@font-face` are removed). The
- *     id is one Markpad generates, not one the document chose. So the block
- *     cannot restyle anything outside its own diagram, and cannot pull in a
- *     remote stylesheet or font.
- *   - It is not a new capability. A diagram's `classDef` declarations do reach
- *     the block, so a hostile document could in principle land a
- *     `url(https://…)` in it and have the exported file phone home when opened.
- *     But the export already leaves remote `<img src="https://…">` exactly as
- *     the author wrote it, and the export CSP allows `img-src https: http:`
- *     precisely so those keep working. A document that wants to beacon on open
- *     can already do it in one line of Markdown, with no diagram involved.
- *   - The exported file is a *less* privileged place for it than the preview,
- *     which has been injecting this same `<style>` into the app's live document
- *     since diagrams were added. There, `<style>` is worth forbidding at the
- *     document level (it can hide the title bar); in a standalone file whose
- *     entire content is the user's own document, there is nothing to hide.
- */
 async function renderExportRichContent(root: HTMLElement, ctx: ExportContext): Promise<void> {
 	try {
 		await renderRichContent({
-			// One root, and always the whole thing: an exported file is a string,
-			// so there is no previous DOM to keep any of. The preview's split from
-			// this — same render, same filter, same detached parse, then either
-			// serialize it or patch it into the article block by block, which is
-			// `previewPatch.ts`.
 			roots: [root],
 			libraries: ctx.libraries,
 			mermaidTheme: ctx.mermaidTheme,
 			onError: (error) => console.error('Rich content failed to render for HTML export', error),
-			// `onCopyCode` is deliberately not passed: an exported file cannot
-			// run script, so the language label there is a static label rather
-			// than a copy button that silently does nothing.
 		});
 	} catch (error) {
-		// An export that ships the raw block is worse than one that does not,
-		// but it is much better than an export that never happens.
 		console.error('Failed to render rich content for HTML export', error);
 	}
 }
 
 async function buildExportArticle(
 	ctx: ExportContext,
-	// A file that leaves the app has to carry its images; one printed from this
-	// window does not, and `asset:` resolves here exactly as it does in the
-	// preview. Base64 of every image in the document, for paper, is a cost with
-	// nothing on the other side of it.
 	{ embedImages = true }: { embedImages?: boolean } = {},
 ): Promise<{ root: HTMLElement; embeddedImages: number; missingImages: number }> {
 	const body = getMarkdownBodyWithoutFrontMatter(ctx.rawContent);
 	const rendered = await commands.renderMarkdown(body, null);
-	// The export used to write `rendered` to disk untouched. comrak runs with
-	// `unsafe_ = true`, so a script the preview had filtered out was still live
-	// in the exported file — and the exported file has no CSP of the app's, gets
-	// opened in the user's default browser straight from the export prompt, and
-	// gets forwarded to other people. Sanitize here, at the seam where the
-	// untrusted document enters the pipeline, rather than after
-	// `processMarkdownHtml`: everything that function emits (fold wrappers,
-	// chevron SVGs, callout containers, `<video>`/`<audio>` replacements) plus
-	// the front-matter panel below is markup Markpad builds itself, and running
-	// the filter over our own output only creates a way for a future tightening
-	// of the policy to silently delete parts of the export. Nothing downstream
-	// can reintroduce untrusted markup: `processMarkdownHtml` parses with
-	// DOMParser (inert — no script execution, no resource loads) and only ever
-	// assigns `innerHTML` from its own constant SVG strings.
 	const safeHtml = sanitizeMarkdownHtml(rendered);
-	// No collapsed headers, ever. An export is the act of handing the document
-	// to someone who does not have the app, the fold state or a way to open one,
-	// so every section ships expanded — a fold is a reading convenience of this
-	// session, not part of the document. The print/PDF path is held to the same
-	// rule from the other end (see the `@media print` block in styles.css, which
-	// un-collapses folds instead of clipping them to zero height), so the two
-	// export routes cannot disagree about what is in the file.
 	const processed = processMarkdownHtml(safeHtml, ctx.tabPath, new Set());
 	const wrapper = document.createElement('div');
 	wrapper.innerHTML = renderStaticFrontMatterPanel(parseFrontMatter(ctx.rawContent), ctx.frontMatterTitle) + processed;
 
-	// Highlight, typeset and draw before the link and image passes, so those see
-	// the markup that actually ships. The renderer works on this detached
-	// element exactly as it works on the live preview: nothing an exported file
-	// contains can be produced by the file itself, because the policy above
-	// grants it no script privilege, so all of it has to be baked in here.
 	await renderExportRichContent(wrapper, ctx);
 
 	if (!ctx.newlineBreaks) {
@@ -461,13 +329,6 @@ async function buildExportArticle(
 	};
 }
 
-/**
- * Replaces KaTeX's `@font-face` rules in the copied stylesheet with the fonts
- * the finished article actually references, inline as data URIs, and deletes
- * the rest. See `exportFonts.ts` for why this is now worth doing and why it is
- * done per family. A document with no math loses ~5 KB of dead rules and gains
- * nothing else.
- */
 async function embedExportFonts(styles: string, root: HTMLElement): Promise<string> {
 	try {
 		const usedFamilies = collectUsedKatexFamilies(root, styles);
@@ -476,9 +337,6 @@ async function embedExportFonts(styles: string, root: HTMLElement): Promise<stri
 			: new Map<string, string>();
 		return inlineKatexFontFaces(styles, usedFamilies, dataUrls);
 	} catch (error) {
-		// Worst case the export keeps the rules it has always had, which resolve
-		// to nothing next to the file. That is the pre-existing behaviour, not a
-		// regression, and it must not cost the user the export.
 		console.error('Failed to embed export fonts', error);
 		return styles;
 	}
@@ -499,8 +357,6 @@ export async function exportAsHtml(ctx: ExportContext): Promise<ExportHtmlResult
 	for (const sheet of document.styleSheets) {
 		try {
 			for (const rule of sheet.cssRules) {
-				// The stylesheet's own URL is the base KaTeX's relative font
-				// sources resolve against, and it is only available here.
 				styles += absolutizeKatexFontUrls(rule.cssText, sheet.href) + '\n';
 			}
 		} catch {
@@ -534,28 +390,7 @@ export async function exportAsHtml(ctx: ExportContext): Promise<ExportHtmlResult
 	}
 }
 
-/**
- * Prints the same article the HTML export writes to disk.
- *
- * The PDF used to be `window.print()` over the live window, so the paper was
- * whatever was on screen — title bar, tab strip, splitter, find highlights,
- * fold state, screen theme — and `@media print` was a list of app parts being
- * subtracted back out, one entry longer with every new part. Fifteen issues
- * over five months were that list missing an entry (#668). Now the document is
- * rendered from `rawContent` into `#print-root`, the print sheet reveals that
- * element and hides the rest of the body, and a new UI part cannot reach paper
- * at all.
- *
- * `printRoot` is handed in rather than created here: it lives in the viewer's
- * markup, where the component's own `.markdown-body` rules reach it.
- */
-/**
- * Resolves to the written file on Windows, where the app writes it. Elsewhere
- * the print sheet owns the path, so there is none to report.
- */
 export async function exportAsPdf(ctx: PdfExportContext): Promise<string | null> {
-	// Windows writes the file itself, so it asks for the path first: a reader
-	// who cancels the dialog should not have waited for a render.
 	let windowsTarget = '';
 	if (ctx.osType === 'windows') {
 		const defaultName = ctx.tabPath ? ctx.tabPath.replace(/\.[^.]+$/, '.pdf') : 'export.pdf';
@@ -568,12 +403,8 @@ export async function exportAsPdf(ctx: PdfExportContext): Promise<string | null>
 	}
 	ctx.onStart?.();
 
-	// Whatever the last export left behind, this one starts empty.
 	ctx.printRoot.replaceChildren();
 
-	// Paper is white whatever the screen is wearing, so the diagrams are drawn
-	// for paper. The rest of the appearance comes from the light palette
-	// `#print-root` carries in styles.css.
 	const article = await buildExportArticle(
 		{ ...ctx, mermaidTheme: MERMAID_PRINT_THEME },
 		{ embedImages: false },
@@ -585,18 +416,8 @@ export async function exportAsPdf(ctx: PdfExportContext): Promise<string | null>
 		ctx.printRoot.style.setProperty(property, value);
 	}
 
-	// Taken down when the printing is over, not when the command returns:
-	// `print_pdf` opens the platform's print sheet and comes back while it is
-	// still up, so clearing the article in a `finally` would race the sheet for
-	// the page it is about to render — and losing that race prints nothing at
-	// all. `afterprint` is the event that actually says the job is done; a
-	// platform that never sends it leaves the article mounted, hidden, until
-	// the next export replaces it.
 	window.addEventListener('afterprint', () => ctx.printRoot.replaceChildren(), { once: true });
 
-	// Print before the images have decoded and they arrive on paper as empty
-	// boxes — the failure that made a screen-printed PDF look plausible and
-	// ship half a document.
 	await waitForImages(ctx.printRoot);
 	if (ctx.osType !== 'windows') {
 		await commands.printPdf();
@@ -606,7 +427,6 @@ export async function exportAsPdf(ctx: PdfExportContext): Promise<string | null>
 	return windowsTarget;
 }
 
-/** Resolves when every image in `root` has loaded, failed, or run out of time. */
 async function waitForImages(root: HTMLElement): Promise<void> {
 	const pending = Array.from(root.querySelectorAll('img')).filter((img) => !img.complete);
 	if (pending.length === 0) return;
@@ -620,9 +440,6 @@ async function waitForImages(root: HTMLElement): Promise<void> {
 					}),
 			),
 		),
-		// An unreachable image must not hold the export open indefinitely: a
-		// document printed without one picture beats a menu item that does
-		// nothing.
 		new Promise<void>((resolve) => setTimeout(resolve, IMAGE_LOAD_TIMEOUT_MS)),
 	]);
 }
