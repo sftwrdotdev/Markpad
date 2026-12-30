@@ -1386,6 +1386,7 @@ describe('paste URL context', () => {
 		};
 
 		assert.deepEqual(await pasteInto(['```', 'const a = ', '```'], 2, 11), [{ source: 'paste-text', text: url }], 'a URL pasted in code stays bare');
+		assert.deepEqual(await pasteInto(['[text]()'], 1, 8), [{ source: 'paste-text', text: url }]);
 		assert.deepEqual(await pasteInto(['```', 'code', '```', 'prose '], 4, 7), [
 			{ source: 'paste-link', text: `[example.com/a](${url})` },
 		]);
@@ -1410,6 +1411,26 @@ describe('paste URL context', () => {
 		assert.equal(linkifiesAt('- a list item |'), true);
 		assert.equal(linkifiesAt('> a quoted line |'), true);
 		assert.equal(linkifiesAt('see [other link](http://a) |'), true);
+	});
+
+	test('pasting into a link or image destination inserts only the URL', () => {
+		assert.equal(linkifiesAt('[text](|)'), false);
+		assert.equal(linkifiesAt('![](|)'), false);
+		assert.equal(linkifiesAt('see [text](old|path)'), false);
+		assert.equal(linkifiesAt('[text](foo(bar)|)'), false);
+		assert.equal(linkifiesAt('[a [b]](|)'), false);
+		assert.equal(linkifiesAt('[text](|'), false);
+		assert.equal(linkifiesAt('[text](  |)'), false);
+		assert.equal(linkifiesAt('[text](foo\\)|)'), false);
+		assert.equal(linkifiesAt('see (|)'), true);
+		assert.equal(linkifiesAt('see ](|)'), true);
+		assert.equal(linkifiesAt('\\[text](|)'), true);
+		assert.equal(linkifiesAt('[text](foo(bar))|'), true);
+		assert.equal(linkifiesAt('[text](url and prose |'), true);
+		assert.equal(linkifiesAt('`[x](`|'), true);
+		assert.equal(linkifiesAt('[text](url)|'), true);
+		assert.equal(linkifiesAt('[|]'), true);
+		assert.equal(linkifiesAt('[a](foo)[|]'), true);
 	});
 
 	test('a URL pasted inside a fenced code block stays a bare URL', () => {
