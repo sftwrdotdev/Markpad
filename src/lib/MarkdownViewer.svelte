@@ -353,8 +353,7 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 	const folderShown = $derived(folderManager.root !== null && !settings.zenMode);
 	// With the tabs in a column the folder stacks into it; otherwise it takes its own side.
 	const sidebarSide = $derived(tabColumnSide ?? (folderShown ? settings.folderSide : null));
-	let sidebarCollapsed = $state(false);
-	const visibleSidebarSide = $derived(sidebarCollapsed ? null : sidebarSide);
+	const visibleSidebarSide = $derived(folderManager.sidebarHidden ? null : sidebarSide);
 	let viewerWidth = $state(0);
 	// The bounds come from TOC_WIDTH_RANGE, the same object settings.setTocWidth
 	// clamps against, so the handle cannot offer a width persistence would shrink.
@@ -1940,10 +1939,7 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 
 	async function selectFolder() {
 		const selected = await open({ directory: true, multiple: false });
-		if (typeof selected === 'string') {
-			await folderManager.open(selected);
-			sidebarCollapsed = false;
-		}
+		if (typeof selected === 'string') await folderManager.open(selected);
 	}
 
 	function openFolderEntry(entry: FolderEntry, openable: boolean) {
@@ -2833,8 +2829,7 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 {:else}
 	<TitleBar
 		bind:this={titleBar}
-		sidebarExpanded={sidebarSide === null ? undefined : !sidebarCollapsed}
-		ontoggleSidebar={() => { sidebarCollapsed = !sidebarCollapsed; }}
+		hasSidebar={sidebarSide !== null}
 		{isFocused}
 		{isScrolled}
 		{currentFile}
@@ -2897,7 +2892,6 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 	{#if sidebarSide}
 		<Sidebar
 			side={sidebarSide}
-			hidden={sidebarCollapsed}
 			showOpenFiles={tabColumnSide !== null}
 			showFolder={folderShown}
 			{showHome}

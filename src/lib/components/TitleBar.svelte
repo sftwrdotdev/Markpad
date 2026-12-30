@@ -5,6 +5,7 @@
 	import { fly } from 'svelte/transition';
 	import iconUrl from '../../assets/icon.png';
 	import TabList from './TabList.svelte';
+	import { folderManager } from '../stores/folder.svelte.js';
 	import { tabManager } from '../stores/tabs.svelte.js';
 	import { settings } from '../stores/settings.svelte.js';
 	import { t } from '../utils/i18n.js';
@@ -60,8 +61,7 @@
 		theme = 'system',
 		onSetTheme,
 		onopenSettings,
-		sidebarExpanded,
-		ontoggleSidebar,
+		hasSidebar,
 		onfind,
 	} = $props<{
 		isFocused: boolean;
@@ -107,8 +107,7 @@
 		theme?: string;
 		onSetTheme?: (theme: string) => void;
 		onopenSettings?: () => void;
-		sidebarExpanded?: boolean;
-		ontoggleSidebar?: () => void;
+		hasSidebar?: boolean;
 		onfind?: () => void;
 	}>();
 
@@ -225,7 +224,7 @@
 	let visibleActionIds = $derived.by(() =>
 		visibleTitlebarActionIds({
 			hasActiveTab: Boolean(tabManager.activeTab),
-			hasSidebar: sidebarExpanded !== undefined,
+			hasSidebar,
 			showHome,
 			currentFile,
 			isSplit: Boolean(tabManager.activeTab?.isSplit),
@@ -742,9 +741,9 @@
 						type="button"
 						class="title-action-btn"
 						aria-label={t('settings.toolbarSidebar', currentLanguage)}
-						aria-expanded={sidebarExpanded}
+						aria-expanded={!folderManager.sidebarHidden}
 						title={t('settings.toolbarSidebar', currentLanguage)}
-						onclick={ontoggleSidebar}>
+						onclick={() => folderManager.toggleSidebar()}>
 						<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
 							<rect x="3" y="3" width="18" height="18" rx="2"></rect>
 							<path d="M9 3v18"></path>

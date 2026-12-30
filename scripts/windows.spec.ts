@@ -893,6 +893,26 @@ describe('the folder sidebar store', () => {
 		assert.equal(folder.rootName, 'notes');
 	});
 
+	test('a folder opens the sidebar but a late directory read cannot undo a collapse', async () => {
+		freshDisk();
+		const { commands } = await import('../src/lib/bindings.js');
+		const started = Promise.withResolvers<void>();
+		const read = Promise.withResolvers<Entry[]>();
+		using _read = vi.spyOn(commands, 'readFolderEntries').mockImplementationOnce(() => {
+			started.resolve();
+			return read.promise;
+		});
+		const folder = new FolderManager();
+		folder.toggleSidebar();
+		const opening = folder.open('/notes');
+		await started.promise;
+		assert.equal(folder.sidebarHidden, false);
+		folder.toggleSidebar();
+		read.resolve([]);
+		await opening;
+		assert.equal(folder.sidebarHidden, true);
+	});
+
 	test('collapsing a folder stops watching it and everything expanded under it', async () => {
 		freshDisk();
 		const folder = new FolderManager();
@@ -1271,13 +1291,17 @@ describe('window organization', () => {
 		const { default: TitleBar } = await import('../src/lib/components/TitleBar.svelte');
 		const { runeProps } = await import('./runeProps.svelte.js');
 		const { settings } = await import('../src/lib/stores/settings.svelte.js');
+		const { default: Sidebar } = await import('../src/lib/components/Sidebar.svelte');
 		const original = settings.showTabs;
+		const hidden = settings.titlebarToolbarHidden;
+		onTestFinished(() => { settings.titlebarToolbarHidden = hidden; });
+		using column = mounted(Sidebar, { side: 'left', showFolder: true, showOpenFiles: false, onopenEntry() {} });
+		const aside = column.target.querySelector('aside')!;
 		const props = runeProps({
 			isFocused: true, isScrolled: false, currentFile: '', liveMode: false,
 			windowTitle: '', showHome: true, isEditing: false, theme: 'dark',
 			ontoggleHome() {}, ononpenFileLocation() {}, ontoggleLiveMode() {}, onsetViewMode() {},
-			sidebarExpanded: true as boolean | undefined,
-			ontoggleSidebar() { props.sidebarExpanded = !props.sidebarExpanded; },
+			hasSidebar: true,
 		});
 		using view = mounted(TitleBar, props);
 		const toggle = () => view.target.querySelector<HTMLButtonElement>('button[aria-label="Sidebar"]');
@@ -1285,11 +1309,19 @@ describe('window organization', () => {
 		toggle()!.click();
 		flushSync();
 		assert.equal(toggle()?.getAttribute('aria-expanded'), 'false');
+		assert.equal(aside.hidden, true);
+		settings.setTitlebarToolbarActionVisible('sidebar', false);
+		flushSync();
+		assert.equal(toggle(), null);
+		assert.equal(aside.hidden, false);
+		settings.setTitlebarToolbarActionVisible('sidebar', true);
+		flushSync();
 		toggle()!.click();
 		flushSync();
 		assert.equal(toggle()?.getAttribute('aria-expanded'), 'true');
 		assert.equal(settings.showTabs, original);
-		props.sidebarExpanded = undefined;
+		assert.equal(aside.hidden, false);
+		props.hasSidebar = false;
 		flushSync();
 		assert.equal(toggle(), null);
 	});
