@@ -1280,6 +1280,14 @@ describe('preview sanitizing', () => {
 		);
 	});
 
+	test('preview and export distinguish numbered schemes from numbered filenames', () => {
+		const html = '<a href="s3://bucket/key">x</a><a href="v2.1.md">y</a>';
+		const fragment = sanitizeMarkdownFragment(html);
+		assert.equal(fragment.querySelector('a')?.hasAttribute('href'), false);
+		assert.equal(fragment.querySelector('a[href]')?.getAttribute('href'), 'v2.1.md');
+		assert.equal(sanitizeMarkdownHtml(html), '<a>x</a><a href="v2.1.md">y</a>');
+	});
+
 	test('the shared policy drops the stylesheet and leaves the application alone', () => {
 		const { titlebar, preview } = mountApp();
 
