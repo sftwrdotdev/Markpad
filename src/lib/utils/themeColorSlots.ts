@@ -1,5 +1,5 @@
 import type { TranslationKey, TranslationKeyIn } from './i18n.js';
-import { isSafeCssColor } from './theme.js';
+import { isSafeCssColor } from './themeColorValidation.js';
 
 export type ThemeColorGroup = 'window' | 'status' | 'previewText' | 'previewBlocks' | 'code';
 
@@ -10,6 +10,8 @@ export type ThemeColorGroup = 'window' | 'status' | 'previewText' | 'previewBloc
  * (the built-in themes leave the preview's `--md-*` variables unset).
  */
 export interface ThemeColorSlot {
+	// An import source can be shared by settings with different override targets.
+	readonly target: 'css' | 'css+monaco';
 	readonly cssVar: string;
 	readonly labelKey: TranslationKey;
 	readonly group: ThemeColorGroup;
@@ -17,7 +19,15 @@ export interface ThemeColorSlot {
 	readonly fallback?: string;
 }
 
-const slot = (group: ThemeColorGroup, cssVar: string, labelKey: TranslationKeyIn<'settings'>, source: string, fallback?: string): ThemeColorSlot => ({
+const slot = (
+	target: ThemeColorSlot['target'],
+	group: ThemeColorGroup,
+	cssVar: string,
+	labelKey: TranslationKeyIn<'settings'>,
+	source: string,
+	fallback?: string,
+): ThemeColorSlot => ({
+	target,
 	group,
 	cssVar,
 	labelKey: `settings.${labelKey}` as TranslationKey,
@@ -31,40 +41,40 @@ const slot = (group: ThemeColorGroup, cssVar: string, labelKey: TranslationKeyIn
  * draws with is left out: changing it would change nothing.
  */
 export const THEME_COLOR_SLOTS: readonly ThemeColorSlot[] = [
-	slot('window', '--color-canvas-default', 'colorBackground', 'editor.background'),
-	slot('window', '--color-canvas-subtle', 'colorBackgroundSubtle', 'sideBar.background'),
-	slot('window', '--color-canvas-overlay', 'colorBackgroundOverlay', 'editorWidget.background'),
-	slot('window', '--tab-active-bg', 'colorTabActive', 'tab.activeBackground'),
-	slot('window', '--color-neutral-muted', 'colorHover', 'button.secondaryBackground'),
-	slot('window', '--color-fg-default', 'colorText', 'editor.foreground'),
-	slot('window', '--color-fg-muted', 'colorTextMuted', 'descriptionForeground'),
-	slot('window', '--color-fg-subtle', 'colorTextSubtle', 'disabledForeground'),
-	slot('window', '--color-border-default', 'colorBorder', 'activityBar.border'),
-	slot('window', '--color-border-muted', 'colorBorderMuted', 'sideBarSectionHeader.border'),
-	slot('window', '--color-window-border-top', 'colorWindowTop', 'titleBar.activeBackground'),
-	slot('window', '--color-accent-fg', 'colorAccent', 'textLink.foreground'),
-	slot('window', '--color-accent-emphasis', 'colorAccentEmphasis', 'textLink.activeForeground'),
-	slot('window', '--color-btn-fg', 'colorButtonText', 'button.foreground'),
-	slot('status', '--color-success-fg', 'colorSuccess', 'terminal.ansiGreen'),
-	slot('status', '--color-attention-fg', 'colorAttention', 'terminal.ansiYellow'),
-	slot('status', '--color-danger-fg', 'colorDanger', 'terminal.ansiRed'),
-	slot('status', '--color-done-fg', 'colorDone', 'terminal.ansiMagenta'),
-	slot('previewText', '--md-heading', 'colorHeading', 'markup.heading', 'var(--color-fg-default)'),
-	slot('previewText', '--md-strong', 'colorStrong', 'markup.bold', 'var(--color-fg-default)'),
-	slot('previewText', '--md-emph', 'colorEmph', 'markup.italic', 'var(--color-fg-default)'),
-	slot('previewText', '--md-code', 'colorInlineCode', 'markup.inline.raw', 'var(--color-fg-default)'),
-	slot('previewText', '--md-link', 'colorLink', 'markup.underline.link', 'var(--color-accent-fg)'),
-	slot('previewText', '--md-strike', 'colorStrike', 'markup.strikethrough', 'var(--color-fg-default)'),
-	slot('previewText', '--md-quote', 'colorQuoteText', 'markup.quote', 'var(--color-fg-muted)'),
-	slot('previewText', '--md-selection', 'previewSelectionColor', 'editor.selectionBackground', 'rgba(78, 179, 226, 0.2)'),
-	slot('previewBlocks', '--md-quote-bg', 'previewQuoteBackground', 'textBlockQuote.background', 'transparent'),
-	slot('previewBlocks', '--md-quote-border', 'previewQuoteBorder', 'textBlockQuote.border', 'var(--color-border-default)'),
-	slot('previewBlocks', '--md-code-line-number', 'codeLineNumberColor', 'editorLineNumber.foreground', 'var(--color-fg-muted)'),
-	slot('code', '--hljs-comment', 'colorCodeComment', 'descriptionForeground'),
-	slot('code', '--hljs-keyword', 'colorCodeKeyword', 'textLink.foreground'),
-	slot('code', '--hljs-string', 'colorCodeString', 'terminal.ansiGreen'),
-	slot('code', '--hljs-title', 'colorCodeTitle', 'terminal.ansiYellow'),
-	slot('code', '--hljs-variable', 'colorCodeVariable', 'editor.foreground'),
+	slot('css+monaco', 'window', '--color-canvas-default', 'colorBackground', 'editor.background'),
+	slot('css', 'window', '--color-canvas-subtle', 'colorBackgroundSubtle', 'sideBar.background'),
+	slot('css', 'window', '--color-canvas-overlay', 'colorBackgroundOverlay', 'editorWidget.background'),
+	slot('css', 'window', '--tab-active-bg', 'colorTabActive', 'tab.activeBackground'),
+	slot('css', 'window', '--color-neutral-muted', 'colorHover', 'button.secondaryBackground'),
+	slot('css+monaco', 'window', '--color-fg-default', 'colorText', 'editor.foreground'),
+	slot('css', 'window', '--color-fg-muted', 'colorTextMuted', 'descriptionForeground'),
+	slot('css', 'window', '--color-fg-subtle', 'colorTextSubtle', 'disabledForeground'),
+	slot('css', 'window', '--color-border-default', 'colorBorder', 'activityBar.border'),
+	slot('css', 'window', '--color-border-muted', 'colorBorderMuted', 'sideBarSectionHeader.border'),
+	slot('css', 'window', '--color-window-border-top', 'colorWindowTop', 'titleBar.activeBackground'),
+	slot('css', 'window', '--color-accent-fg', 'colorAccent', 'textLink.foreground'),
+	slot('css', 'window', '--color-accent-emphasis', 'colorAccentEmphasis', 'textLink.activeForeground'),
+	slot('css', 'window', '--color-btn-fg', 'colorButtonText', 'button.foreground'),
+	slot('css', 'status', '--color-success-fg', 'colorSuccess', 'terminal.ansiGreen'),
+	slot('css', 'status', '--color-attention-fg', 'colorAttention', 'terminal.ansiYellow'),
+	slot('css', 'status', '--color-danger-fg', 'colorDanger', 'terminal.ansiRed'),
+	slot('css', 'status', '--color-done-fg', 'colorDone', 'terminal.ansiMagenta'),
+	slot('css', 'previewText', '--md-heading', 'colorHeading', 'markup.heading', 'var(--color-fg-default)'),
+	slot('css', 'previewText', '--md-strong', 'colorStrong', 'markup.bold', 'var(--color-fg-default)'),
+	slot('css', 'previewText', '--md-emph', 'colorEmph', 'markup.italic', 'var(--color-fg-default)'),
+	slot('css', 'previewText', '--md-code', 'colorInlineCode', 'markup.inline.raw', 'var(--color-fg-default)'),
+	slot('css', 'previewText', '--md-link', 'colorLink', 'markup.underline.link', 'var(--color-accent-fg)'),
+	slot('css', 'previewText', '--md-strike', 'colorStrike', 'markup.strikethrough', 'var(--color-fg-default)'),
+	slot('css', 'previewText', '--md-quote', 'colorQuoteText', 'markup.quote', 'var(--color-fg-muted)'),
+	slot('css', 'previewText', '--md-selection', 'previewSelectionColor', 'editor.selectionBackground', 'rgba(78, 179, 226, 0.2)'),
+	slot('css', 'previewBlocks', '--md-quote-bg', 'previewQuoteBackground', 'textBlockQuote.background', 'transparent'),
+	slot('css', 'previewBlocks', '--md-quote-border', 'previewQuoteBorder', 'textBlockQuote.border', 'var(--color-border-default)'),
+	slot('css', 'previewBlocks', '--md-code-line-number', 'codeLineNumberColor', 'editorLineNumber.foreground', 'var(--color-fg-muted)'),
+	slot('css', 'code', '--hljs-comment', 'colorCodeComment', 'descriptionForeground'),
+	slot('css', 'code', '--hljs-keyword', 'colorCodeKeyword', 'textLink.foreground'),
+	slot('css', 'code', '--hljs-string', 'colorCodeString', 'terminal.ansiGreen'),
+	slot('css', 'code', '--hljs-title', 'colorCodeTitle', 'terminal.ansiYellow'),
+	slot('css', 'code', '--hljs-variable', 'colorCodeVariable', 'editor.foreground'),
 ];
 
 export const THEME_COLOR_VARS: ReadonlySet<string> = new Set(THEME_COLOR_SLOTS.map((s) => s.cssVar));

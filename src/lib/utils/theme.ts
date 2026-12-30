@@ -1,59 +1,7 @@
-import { semanticTokenRules, VSCODE_THEME_NAME } from './editorTheme.js';
+import { defineEditorTheme, editorHex, semanticTokenRules, VSCODE_THEME_NAME } from './editorTheme.js';
+import { isHexColor, isSafeCssColor } from './themeColorValidation.js';
 
-// Values taken from an imported VS Code theme end up concatenated into a global
-// `<style>` block. Anything that is not a colour literal could close the rule and
-// open a new one (`#fff; } * { display:none; background-image:url(https://evil) } :root {`),
-// which repaints or hides the whole UI on every launch because the theme name is
-// persisted. Validate before the value is ever interpolated.
-const hexColorPattern = /^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
-const numericComponent = String.raw`(?:\d{1,3}(?:\.\d+)?%?)`;
-const alphaComponent = String.raw`(?:\d{1,3}(?:\.\d+)?%?|\.\d+)`;
-const rgbColorPattern = new RegExp(
-	`^rgba?\\(\\s*${numericComponent}\\s*(?:,\\s*${numericComponent}\\s*){2}(?:,\\s*${alphaComponent}\\s*)?\\)$`,
-	'i',
-);
-const rgbSpaceColorPattern = new RegExp(
-	`^rgba?\\(\\s*${numericComponent}\\s+${numericComponent}\\s+${numericComponent}\\s*(?:\\/\\s*${alphaComponent}\\s*)?\\)$`,
-	'i',
-);
-
-const namedColors = new Set([
-	'transparent',
-	'currentcolor',
-	'black',
-	'silver',
-	'gray',
-	'grey',
-	'white',
-	'maroon',
-	'red',
-	'purple',
-	'fuchsia',
-	'green',
-	'lime',
-	'olive',
-	'yellow',
-	'navy',
-	'blue',
-	'teal',
-	'aqua',
-	'cyan',
-	'magenta',
-	'orange',
-]);
-
-export function isSafeCssColor(value: unknown): value is string {
-	if (typeof value !== 'string') return false;
-	const trimmed = value.trim();
-	if (!trimmed || trimmed.length > 64) return false;
-	if (hexColorPattern.test(trimmed)) return true;
-	if (rgbColorPattern.test(trimmed) || rgbSpaceColorPattern.test(trimmed)) return true;
-	return namedColors.has(trimmed.toLowerCase());
-}
-
-export function isHexColor(value: unknown): value is string {
-	return typeof value === 'string' && hexColorPattern.test(value.trim());
-}
+export { isHexColor, isSafeCssColor };
 
 /**
  * Drop every entry whose value is not a colour literal. Callers then fall through
@@ -260,7 +208,7 @@ export function monacoTokenRules(tokenColors: unknown): MonacoTokenRule[] {
 				if (!trimmed) continue;
 				const rule: MonacoTokenRule = {
 					token: trimmed,
-					foreground: item.settings.foreground?.trim().replace('#', ''),
+					foreground: item.settings.foreground ? editorHex(item.settings.foreground).slice(1) : undefined,
 					fontStyle: item.settings.fontStyle,
 				};
 				rules.push(rule);
@@ -380,18 +328,11 @@ export async function parseAndApplyVscodeTheme(themeJsonStr: string, name: strin
 		if (monaco && isCurrent()) {
 			const rules = importedThemeRules(theme.tokenColors, isDark);
 
-			// Monaco only understands hex colours here; anything else makes
-			// `defineTheme` throw and drops the whole editor theme.
-			const monacoColors: Record<string, string> = {};
-			for (const [key, value] of Object.entries(colors)) {
-				if (isHexColor(value)) monacoColors[key] = value;
-			}
-
-			monaco.editor.defineTheme(VSCODE_THEME_NAME, {
+			defineEditorTheme(monaco, `vscode:${name}`, {
 				base: isDark ? 'vs-dark' : 'vs',
 				inherit: true,
-				rules: rules,
-				colors: monacoColors,
+				rules,
+				colors,
 			});
 
 			monaco.editor.setTheme(VSCODE_THEME_NAME);

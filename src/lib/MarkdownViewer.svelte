@@ -447,6 +447,7 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 	});
 
 	import { followTheme } from './utils/themeEffect.svelte.js';
+	import { updateEditorColors } from './utils/editorTheme.js';
 	import { followColors, systemDarkQuery } from './utils/colorsEffect.svelte.js';
 	import { themeColorKey } from './utils/themeColorSlots.js';
 
@@ -482,6 +483,7 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 	});
 
 	const prefersDarkColors = systemDarkQuery();
+	$effect(() => updateEditorColors(settings.themeColorOverrides));
 	followColors(() => ({
 		overrides: settings.themeColorOverrides[themeColorKey(settings.theme, prefersDarkColors.current)] ?? {},
 		coloredHeadings: settings.coloredHeadings,

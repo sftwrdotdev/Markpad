@@ -32,6 +32,7 @@ export function resolveCssColor(expression: string, doc: Document = document): s
 	host.style.cssText = 'position:absolute;width:0;height:0;overflow:hidden;visibility:hidden';
 	const probe = doc.createElement('span');
 	probe.style.setProperty('color', expression);
+	if (!probe.style.color) return null;
 	host.appendChild(probe);
 	doc.body.appendChild(host);
 	try {
