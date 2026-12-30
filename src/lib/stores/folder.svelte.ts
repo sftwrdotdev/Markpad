@@ -1,3 +1,4 @@
+import { settings } from './settings.svelte.js';
 import { commands, events } from '../bindings.js';
 import type { UnlistenFn } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
@@ -41,7 +42,18 @@ export class FolderManager {
 
 	rootName = $derived(this.root ? folderName(this.root) : '');
 
+	#sidebarCollapsed = $state(false);
+
+	get sidebarHidden() {
+		return this.#sidebarCollapsed && !settings.titlebarToolbarHidden.includes('sidebar');
+	}
+
+	toggleSidebar() {
+		this.#sidebarCollapsed = !this.#sidebarCollapsed;
+	}
+
 	async open(path: string) {
+		this.#sidebarCollapsed = false;
 		await this.close();
 		this.root = path;
 		this.error = null;

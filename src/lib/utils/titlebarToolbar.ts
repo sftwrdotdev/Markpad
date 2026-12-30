@@ -32,6 +32,7 @@ const TITLEBAR_TOOLBAR_ACTIONS: TitlebarToolbarAction[] = [
 	{ id: 'live', labelKey: 'menu.autoReload', fallbackName: 'Auto-Reload', sample: 'L', defaultPlacement: 'bar', hintKey: 'settings.toolbarDiskFileOnly' },
 	{ id: 'sync', labelKey: 'menu.syncScroll', fallbackName: 'Sync Scroll', sample: 'S', defaultPlacement: 'bar', hintKey: 'settings.toolbarSplitOnly' },
 	{ id: 'swap', labelKey: 'tooltip.swapPanes', fallbackName: 'Swap editor and preview', sample: '<>', defaultPlacement: 'bar', hintKey: 'settings.toolbarSplitOnly' },
+	{ id: 'sidebar', labelKey: 'settings.toolbarSidebar', fallbackName: 'Sidebar', sample: '▥', defaultPlacement: 'bar', hintKey: 'settings.toolbarSidebarOnly' },
 	{ id: 'editorToolbar', labelKey: 'tooltip.editorToolbar', fallbackName: 'Editor Toolbar', sample: 'TB', defaultPlacement: 'bar', hintKey: 'settings.toolbarEditOrSplit' },
 	// Last on the bar: the bar is right-aligned, so only buttons to the right of
 	// the group can move it, and none come and go with the mode (#806).
@@ -155,6 +156,7 @@ export function applyTitlebarToolbarMove(order: readonly string[], move: Toolbar
 
 export type TitlebarActionContext = {
 	hasActiveTab: boolean;
+	hasSidebar?: boolean;
 	showHome: boolean;
 	currentFile: string;
 	isSplit: boolean;
@@ -184,6 +186,7 @@ export function visibleTitlebarActionIds(context: TitlebarActionContext): string
 
 	// With no tab there is nothing but Home to show, so there is nothing to toggle.
 	if (context.hasActiveTab) list.push('home');
+	if (context.hasSidebar) list.push('sidebar');
 
 	if (context.hasActiveTab && !context.showHome) {
 		list.push('back');

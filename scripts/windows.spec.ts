@@ -893,6 +893,26 @@ describe('the folder sidebar store', () => {
 		assert.equal(folder.rootName, 'notes');
 	});
 
+	test('a folder opens the sidebar but a late directory read cannot undo a collapse', async () => {
+		freshDisk();
+		const { commands } = await import('../src/lib/bindings.js');
+		const started = Promise.withResolvers<void>();
+		const read = Promise.withResolvers<Entry[]>();
+		using _read = vi.spyOn(commands, 'readFolderEntries').mockImplementationOnce(() => {
+			started.resolve();
+			return read.promise;
+		});
+		const folder = new FolderManager();
+		folder.toggleSidebar();
+		const opening = folder.open('/notes');
+		await started.promise;
+		assert.equal(folder.sidebarHidden, false);
+		folder.toggleSidebar();
+		read.resolve([]);
+		await opening;
+		assert.equal(folder.sidebarHidden, true);
+	});
+
 	test('collapsing a folder stops watching it and everything expanded under it', async () => {
 		freshDisk();
 		const folder = new FolderManager();
@@ -1265,6 +1285,46 @@ describe('window organization', () => {
 		const items = [...view.target.querySelectorAll<HTMLButtonElement>('.home-menu-item')];
 		return { view, items, labels: items.map((item) => item.textContent?.replace(/\s+/g, ' ').trim() ?? '') };
 	}
+
+	// Issue 1147: hiding the tab bar alone leaves the folder column on screen.
+	test('the sidebar toggle works from a folder-only home without changing tab visibility', async () => {
+		const { default: TitleBar } = await import('../src/lib/components/TitleBar.svelte');
+		const { runeProps } = await import('./runeProps.svelte.js');
+		const { settings } = await import('../src/lib/stores/settings.svelte.js');
+		const { default: Sidebar } = await import('../src/lib/components/Sidebar.svelte');
+		const original = settings.showTabs;
+		const hidden = settings.titlebarToolbarHidden;
+		onTestFinished(() => { settings.titlebarToolbarHidden = hidden; });
+		using column = mounted(Sidebar, { side: 'left', showFolder: true, showOpenFiles: false, onopenEntry() {} });
+		const aside = column.target.querySelector('aside')!;
+		const props = runeProps({
+			isFocused: true, isScrolled: false, currentFile: '', liveMode: false,
+			windowTitle: '', showHome: true, isEditing: false, theme: 'dark',
+			ontoggleHome() {}, ononpenFileLocation() {}, ontoggleLiveMode() {}, onsetViewMode() {},
+			hasSidebar: true,
+		});
+		using view = mounted(TitleBar, props);
+		const toggle = () => view.target.querySelector<HTMLButtonElement>('button[aria-label="Sidebar"]');
+		assert.equal(toggle()?.getAttribute('aria-expanded'), 'true');
+		toggle()!.click();
+		flushSync();
+		assert.equal(toggle()?.getAttribute('aria-expanded'), 'false');
+		assert.equal(aside.hidden, true);
+		settings.setTitlebarToolbarActionVisible('sidebar', false);
+		flushSync();
+		assert.equal(toggle(), null);
+		assert.equal(aside.hidden, false);
+		settings.setTitlebarToolbarActionVisible('sidebar', true);
+		flushSync();
+		toggle()!.click();
+		flushSync();
+		assert.equal(toggle()?.getAttribute('aria-expanded'), 'true');
+		assert.equal(settings.showTabs, original);
+		assert.equal(aside.hidden, false);
+		props.hasSidebar = false;
+		flushSync();
+		assert.equal(toggle(), null);
+	});
 
 	test('window organization exposes move, merge, and carry actions', async () => {
 		// Move: the tab's context menu offers every other window by name, and
