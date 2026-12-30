@@ -158,6 +158,7 @@ export const SETTINGS_PANES: Record<'editor' | 'preview' | 'appearance' | 'color
 			{ kind: 'toggle', id: 'editor-show-whitespace', labelKey: 'settings.showWhitespace', key: 'showWhitespace' },
 			{ kind: 'toggle', id: 'editor-sticky-scroll', labelKey: 'settings.stickyScroll', key: 'stickyScroll' },
 			{ kind: 'toggle', id: 'editor-word-completion', labelKey: 'settings.wordCompletion', hintKey: 'settings.wordCompletionHint', key: 'wordCompletion' },
+			{ kind: 'toggle', id: 'editor-occurrences', labelKey: 'settings.occurrencesHighlight', key: 'occurrencesHighlight' },
 			{
 				kind: 'toggle',
 				id: 'editor-line-highlight',
