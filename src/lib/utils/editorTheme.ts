@@ -1,4 +1,5 @@
-import type { ThemeColorOverrides } from './themeColorSlots.js';
+import { isHexColor } from './themeColorValidation.js';
+import { THEME_COLOR_SLOTS, type ThemeColorOverrides } from './themeColorSlots.js';
 import type { editor as MonacoEditor } from 'monaco-editor';
 
 /**
@@ -221,10 +222,6 @@ export function monacoThemeName(theme: string, systemPrefersDark: boolean): stri
 	return dark ? 'app-theme-dark' : 'app-theme-light';
 }
 
-export function isHexColor(value: unknown): boolean {
-	return typeof value === 'string' && /^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(value.trim());
-}
-
 /** Monaco token colours require six or eight digits, even for CSS shorthand. */
 export function editorHex(value: string): string {
 	const hex = value.trim();
@@ -232,10 +229,7 @@ export function editorHex(value: string): string {
 }
 
 type ThemeHost = { editor: { defineTheme: typeof MonacoEditor.defineTheme } };
-export const editorColorSources = {
-	'--color-canvas-default': 'editor.background',
-	'--color-fg-default': 'editor.foreground',
-} as const;
+const editorSlots = THEME_COLOR_SLOTS.filter(slot => slot.target === 'css+monaco');
 
 // Monaco owns three names per window. Keep each original definition so clearing
 // an override restores its colours without reading the theme file again.
@@ -261,11 +255,11 @@ export function defineEditorTheme(monaco: ThemeHost, key: string, base: MonacoEd
 	let previous: Record<string, string> | undefined;
 	const refresh = () => {
 		const colors = { ...original };
-		for (const [variable, source] of Object.entries(editorColorSources)) {
-			const value = overrides[key]?.[variable];
+		for (const { cssVar, source } of editorSlots) {
+			const value = overrides[key]?.[cssVar];
 			if (value && isHexColor(value)) colors[source] = editorHex(value);
 		}
-		if (previous && Object.values(editorColorSources).every(source => previous?.[source] === colors[source])) return;
+		if (previous && editorSlots.every(({ source }) => previous?.[source] === colors[source])) return;
 		monaco.editor.defineTheme(name, { ...base, colors });
 		previous = colors;
 	};

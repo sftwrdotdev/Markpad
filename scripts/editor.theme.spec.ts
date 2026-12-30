@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
 
 import { defineAppThemes, monacoThemeName, updateEditorColors } from '../src/lib/utils/editorTheme.js';
+import { THEME_COLOR_SLOTS } from '../src/lib/utils/themeColorSlots.js';
 import { loadVscodeTheme } from '../src/lib/utils/theme.js';
 
 // Module-level on purpose: vitest hoists `vi.mock` and `vi.hoisted` to the top of the file.
@@ -63,4 +64,15 @@ test('a pending import takes the latest colours and a replacement import starts 
 	await loadVscodeTheme('Other', async () => file);
 	updateEditorColors({ 'vscode:Ocean': { '--color-canvas-default': '#123456' } });
 	expect(defined.get(name)).toEqual(base);
+});
+
+test('only Background and Text change Monaco, even when a preview colour shares their source', async () => {
+	defineAppThemes(await import('monaco-editor'));
+	const name = monacoThemeName('light', false);
+	const original = defined.get(name);
+	for (const { cssVar } of THEME_COLOR_SLOTS) {
+		if (cssVar === '--color-canvas-default' || cssVar === '--color-fg-default') continue;
+		updateEditorColors({ light: { [cssVar]: '#123456' } });
+		expect(defined.get(name), cssVar).toBe(original);
+	}
 });
