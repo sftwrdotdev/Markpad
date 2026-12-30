@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { flushSync } from 'svelte';
 import { afterAll, describe, test, vi } from 'vitest';
 
+import { parseTableAt } from '../src/lib/utils/tableEditing.js';
+import { clipboardTable, createTablePaste } from '../src/lib/utils/pasteTable.js';
 import { editorActions, type EditorActionDeps } from '../src/lib/utils/editorActions.js';
 import { countWords, documentCounts, previewShowsCount, type DocumentCounts } from '../src/lib/utils/wordCount.js';
 import { followPreviewCounts, PREVIEW_COUNT_DELAY_MS } from '../src/lib/utils/previewCountEffect.svelte.js';
@@ -177,6 +179,104 @@ async function loadMonaco() {
 		Object.defineProperty(process, 'versions', { value: realVersions, configurable: true });
 	}
 }
+
+// #1162
+describe('Paste as Markdown Table', () => {
+	test('reads quoted spreadsheet cells and preserves empty columns', () => {
+		assert.equal(clipboardTable('', 'A\tB\tC\r\n"x""y"\t"a\nb"\t\r\n'), [
+			'| A   | B      | C   |',
+			'| --- | ------ | --- |',
+			'| x"y | a<br>b |     |',
+		].join('\n'));
+	});
+
+	test('takes only text from HTML, ahead of the plain text representation', () => {
+		const html = '<table><tr><th>A</th><th>B</th></tr>' +
+			'<tr><td><b>a|b</b><br>\nc</td><td><script>bad</script><img src="bad">&lt;x&gt;![i](url)</td></tr></table>';
+		const result = clipboardTable(html, 'a\tb')!;
+		assert.ok(result.includes('a\\|b<br>c'));
+		assert.ok(result.includes('\\<x\\>!\\[i\\](url)'));
+		assert.ok(!result.includes('bad'));
+		assert.ok(clipboardTable('', '==x==\t++y++')!.includes('\\=\\=x\\=\\= | \\+\\+y\\+\\+'));
+	});
+
+	test('rejects malformed, merged or excessively padded tables', () => {
+		for (const text of ['plain', 'a\tb\nx', 'a\tb\n"bad\ty', 'a'.repeat(10_000) + '\tb\nc\td'.repeat(200)]) {
+			assert.equal(clipboardTable('', text), null);
+		}
+		assert.equal(clipboardTable('<table><tr><td colspan="2">a</td></tr></table>', 'A\tB'), null);
+		assert.equal(clipboardTable('<div>A</div>', 'A\tB'), clipboardTable('', 'A\tB'));
+	});
+
+	test('pastes once at the original selection and undoes as one edit', { timeout: 120_000 }, async () => {
+		const monaco = await loadMonaco();
+		const host = document.createElement('div');
+		document.body.appendChild(host);
+		const editor = monaco.editor.create(host, { value: 'abc', occurrencesHighlight: 'off' });
+		const failed = vi.fn();
+		const reads: PromiseWithResolvers<[string, string]>[] = [];
+		const paste = createTablePaste(() => {
+			const read = Promise.withResolvers<[string, string]>();
+			reads.push(read);
+			return read.promise;
+		}, failed);
+		try {
+			editor.setSelection(new monaco.Selection(1, 2, 1, 3));
+			const first = paste(editor);
+			const last = paste(editor);
+			reads[1].resolve(['', 'A\tB']);
+			await last;
+			reads[0].resolve(['', 'X\tY']);
+			await first;
+			assert.equal(editor.getValue({ preserveBOM: false, lineEnding: '\n' }), 'a\n\n| A   | B   |\n| --- | --- |\n\nc');
+			editor.trigger('test', 'undo', null);
+			assert.equal(editor.getValue(), 'abc');
+
+			const pending = paste(editor);
+			reads[2].reject(new Error());
+			await pending;
+			assert.equal(failed.mock.calls.length, 1);
+			assert.equal(editor.getValue(), 'abc');
+
+			editor.setValue('| A | B |\n| --- | --- |\n| a | b |\n');
+			editor.setPosition({ lineNumber: 4, column: 1 });
+			const next = paste(editor);
+			reads[3].resolve(['', 'X\tY']);
+			await next;
+			assert.equal(parseTableAt(editor.getModel()!, 5)?.startLine, 5);
+		} finally {
+			editor.dispose();
+			host.remove();
+		}
+	});
+
+	test('changing tabs, selection, content or write access cancels the pending edit', async () => {
+		const monaco = await loadMonaco();
+		const host = document.createElement('div');
+		document.body.appendChild(host);
+		const original = monaco.editor.createModel('abc');
+		const editor = monaco.editor.create(host, { model: original, occurrencesHighlight: 'off' });
+		const paste = createTablePaste(async () => ['', 'A\tB'], assert.fail);
+		try {
+			for (const change of [
+				() => { editor.setModel(null); editor.setModel(original); },
+				() => editor.setPosition({ lineNumber: 1, column: 2 }),
+				() => editor.setValue('changed'),
+				() => editor.updateOptions({ readOnly: true }),
+			]) {
+				const pending = paste(editor);
+				change();
+				const expected = editor.getValue();
+				await pending;
+				assert.equal(editor.getValue(), expected);
+			}
+		} finally {
+			editor.dispose();
+			original.dispose();
+			host.remove();
+		}
+	});
+});
 
 /*
  * AltGr inside the editor.

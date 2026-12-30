@@ -26,6 +26,7 @@
 - Monaco (VS Code editor) with Vim support
 - Split view, with optional line-for-line scroll sync
 - Heading completion for links, and a customisable formatting toolbar
+- Run **Paste as Markdown Table** in the editor command palette to convert a copied table or tab-separated cells. The first row becomes the header.
 - Paste an image straight into the document; drag files in to open them
 
 **Documents**

@@ -67,6 +67,7 @@ export type EditorActionDeps = {
 	wrapAsCodeBlock: () => void;
 	insertLink: () => void;
 	insertSimpleTable: () => void;
+	pasteTable: (editor: Monaco.editor.ICodeEditor) => Promise<void>;
 	editTable: (operation: TableOperation) => boolean;
 };
 
@@ -440,6 +441,13 @@ function builtinEditorActions(deps: EditorActionDeps, lang: LanguageCode): Monac
 			],
 			keybindingContext: "!altGraphChord",
 			run: () => insertSimpleTable(),
+		},
+
+		{
+			id: 'paste-table',
+			label: t('menu.pasteTable', lang),
+			precondition: '!editorReadonly && !editorHasMultipleSelections',
+			run: deps.pasteTable,
 		},
 
 		// The rest of the table verbs. Actions rather than bare commands, so the
