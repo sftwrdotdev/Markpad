@@ -1338,8 +1338,14 @@ describe('paste URL context', () => {
 		// and `[label](url)`.
 		const url = 'https://example.com/a';
 		let clipboardText = url;
-		stubTauriInvoke(t, async (cmd) => (cmd === 'clipboard_read_text' ? clipboardText : null));
-		const pasteInto = async (lines: string[], line: number, column: number, asLinks = true, selected = '') => {
+		let switched = false;
+		stubTauriInvoke(t, async (cmd) => {
+			if (cmd !== 'clipboard_read_text') return null;
+			switched = true;
+			return clipboardText;
+		});
+		const pasteInto = async (lines: string[], line: number, column: number, asLinks = true, selected = '', switchTab = false) => {
+			switched = false;
 			const edits: { source: string; text: string }[] = [];
 			const selection = {
 				startLineNumber: line,
@@ -1348,14 +1354,15 @@ describe('paste URL context', () => {
 				endColumn: column + selected.length,
 				isEmpty: () => selected.length === 0,
 			};
+			const model = {
+				getLanguageId: () => 'markdown',
+				getValue: () => lines.join('\n'),
+				getValueInRange: () => selected,
+				getLinesContent: () => lines,
+			};
 			const editor = {
 				focus: () => {},
-				getModel: () => ({
-					getLanguageId: () => 'markdown',
-					getValue: () => lines.join('\n'),
-					getValueInRange: () => selected,
-					getLinesContent: () => lines,
-				}),
+				getModel: () => switchTab && switched ? { ...model } : model,
 				getSelections: () => [selection],
 				pushUndoStop: () => true,
 				executeEdits: (source: string, ops: { text: string }[]) => {
@@ -1392,6 +1399,7 @@ describe('paste URL context', () => {
 				{ source: 'paste-link', text: `[${selected || 'example.com/a'}](http://www.example.com/a)` },
 			]);
 		}
+		assert.deepEqual(await pasteInto(['abc'], 1, 1, false, '', true), [], 'a late paste must not edit another tab');
 		clipboardText = 'see ' + url;
 		assert.deepEqual(await pasteInto(['prose'], 1, 1), [{ source: 'paste-text', text: clipboardText }]);
 	});

@@ -113,7 +113,7 @@ export async function pasteFromClipboard(deps: EditorClipboardDeps, pasteUrlsAsL
 
 			// fall through to text paste via Rust
 			const rawText = await commands.clipboardReadText().catch(() => "");
-			if (!rawText) return;
+			if (!rawText || editor.getModel() !== pasteModel) return;
 			// Every edit below is a paste, and a paste is its own undo step:
 			// `executeEdits` appends to the step typing left open, so without
 			// this one Cmd+Z takes back the paste AND the words before it.
