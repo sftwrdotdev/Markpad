@@ -998,6 +998,15 @@ describe('settings persistence', async () => {
 		assert.equal(store.persistOpenEditors, true);
 	});
 
+	test('URLs paste as links by default and the plain URL preference survives a restart', () => {
+		resetStorage();
+		const store = createStore();
+		assert.equal(store.pasteUrlsAsLinks, true);
+		store.pasteUrlsAsLinks = false;
+		flushSync();
+		assert.equal(createStore().pasteUrlsAsLinks, false);
+	});
+
 	// Auto-Reload used to live in MarkdownViewer as a plain `$state(true)`, so
 	// every new window and every restart turned it back on (#1101).
 	test('Auto-Reload is on by default, survives a restart, and follows the other windows', () => {

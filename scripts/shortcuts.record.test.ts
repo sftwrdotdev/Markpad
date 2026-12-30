@@ -170,9 +170,10 @@ describe('a recorded chord, everywhere the registry is read', () => {
 		const deps = new Proxy({ monaco: { KeyMod, KeyCode }, isMac: true, settings: {} } as Record<string, unknown>, {
 			get: (target, key) => (typeof key === 'string' && key in target ? target[key] : () => undefined),
 		}) as unknown as EditorActionDeps;
-		useOverrides({ 'fmt-bold': ['Mod+Alt+J'], 'fmt-italic': [] });
+		useOverrides({ 'fmt-bold': ['Mod+Alt+J'], 'fmt-italic': [], 'paste-alternate-url-format': ['Mod+Shift+V'] });
 		const actions = new Map(editorActions(deps, 'en').map((action) => [action.id, action]));
 		assert.deepEqual(actions.get('fmt-bold')?.keybindings, [KeyMod.CtrlCmd | KeyMod.Alt | KeyCode.KeyJ]);
+		assert.deepEqual(actions.get('paste-alternate-url-format')?.keybindings, [KeyMod.CtrlCmd | KeyMod.Shift | KeyCode.KeyV]);
 		assert.deepEqual(actions.get('fmt-italic')?.keybindings, []);
 		assert.deepEqual(actions.get('fmt-underline')?.keybindings, [KeyMod.CtrlCmd | KeyCode.KeyU]);
 	});

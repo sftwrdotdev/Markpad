@@ -37,7 +37,7 @@ export type EditorClipboardDeps = {
  *
  * What cut and copy take: `clipboardTextForSelection` in utils/editorEdits.ts.
  */
-export async function pasteFromClipboard(deps: EditorClipboardDeps) {
+export async function pasteFromClipboard(deps: EditorClipboardDeps, pasteUrlsAsLinks: boolean) {
 	const editor = deps.editor();
 	const monaco = deps.monaco();
 	// Focus first, as `runEditorAction` does, and for the same reason: this
@@ -113,7 +113,7 @@ export async function pasteFromClipboard(deps: EditorClipboardDeps) {
 
 			// fall through to text paste via Rust
 			const rawText = await commands.clipboardReadText().catch(() => "");
-			if (!rawText) return;
+			if (!rawText || editor.getModel() !== pasteModel) return;
 			// Every edit below is a paste, and a paste is its own undo step:
 			// `executeEdits` appends to the step typing left open, so without
 			// this one Cmd+Z takes back the paste AND the words before it.
@@ -130,11 +130,10 @@ export async function pasteFromClipboard(deps: EditorClipboardDeps) {
 				return;
 			}
 
-			// if it's not a URL or we have no multi-line selection/complex case, just insert
 			const hasSelection = selections.some((s) => !s.isEmpty());
 			const isMultiLine = selections.some((s) => s.startLineNumber !== s.endLineNumber);
 
-			if (!isUrl || isMultiLine || !isLinkifyPasteTarget(model, selections[0], monaco.editor)) {
+			if (!pasteUrlsAsLinks || !isUrl || isMultiLine || !isLinkifyPasteTarget(model, selections[0], monaco.editor)) {
 				const edits = selections.map(s => ({
 					range: s,
 					text: rawText,

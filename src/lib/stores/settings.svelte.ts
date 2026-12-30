@@ -534,6 +534,7 @@ export class SettingsStore {
 	headingColor4 = $state<string>(DEFAULT_HEADING_COLORS[3]);
 	headingColor5 = $state<string>(DEFAULT_HEADING_COLORS[4]);
 	headingColor6 = $state<string>(DEFAULT_HEADING_COLORS[5]);
+	pasteUrlsAsLinks = $state(true);
 	showWhitespace = $state(false);
 	stickyScroll = $state(true);
 	wordCompletion = $state(false);
@@ -1068,6 +1069,7 @@ export function createSettingsPersistence(): PersistedSetting<SettingsStore>[] {
 		stringSetting('colors.heading4', (s) => s.headingColor4, (s, v) => { s.headingColor4 = v; }),
 		stringSetting('colors.heading5', (s) => s.headingColor5, (s, v) => { s.headingColor5 = v; }),
 		stringSetting('colors.heading6', (s) => s.headingColor6, (s, v) => { s.headingColor6 = v; }),
+		booleanSetting('editor.pasteUrlsAsLinks', (s) => s.pasteUrlsAsLinks, (s, v) => { s.pasteUrlsAsLinks = v; }),
 		booleanSetting('editor.showWhitespace', (s) => s.showWhitespace, (s, v) => { s.showWhitespace = v; }),
 		booleanSetting('editor.stickyScroll', (s) => s.stickyScroll, (s, v) => { s.stickyScroll = v; }),
 		booleanSetting('editor.wordCompletion', (s) => s.wordCompletion, (s, v) => { s.wordCompletion = v; }),
