@@ -1,3 +1,4 @@
+import { editorColorSources } from './editorTheme.js';
 import type { TranslationKey, TranslationKeyIn } from './i18n.js';
 import { isSafeCssColor } from './theme.js';
 
@@ -31,12 +32,12 @@ const slot = (group: ThemeColorGroup, cssVar: string, labelKey: TranslationKeyIn
  * draws with is left out: changing it would change nothing.
  */
 export const THEME_COLOR_SLOTS: readonly ThemeColorSlot[] = [
-	slot('window', '--color-canvas-default', 'colorBackground', 'editor.background'),
+	slot('window', '--color-canvas-default', 'colorBackground', editorColorSources['--color-canvas-default']),
 	slot('window', '--color-canvas-subtle', 'colorBackgroundSubtle', 'sideBar.background'),
 	slot('window', '--color-canvas-overlay', 'colorBackgroundOverlay', 'editorWidget.background'),
 	slot('window', '--tab-active-bg', 'colorTabActive', 'tab.activeBackground'),
 	slot('window', '--color-neutral-muted', 'colorHover', 'button.secondaryBackground'),
-	slot('window', '--color-fg-default', 'colorText', 'editor.foreground'),
+	slot('window', '--color-fg-default', 'colorText', editorColorSources['--color-fg-default']),
 	slot('window', '--color-fg-muted', 'colorTextMuted', 'descriptionForeground'),
 	slot('window', '--color-fg-subtle', 'colorTextSubtle', 'disabledForeground'),
 	slot('window', '--color-border-default', 'colorBorder', 'activityBar.border'),

@@ -1,11 +1,12 @@
-import { semanticTokenRules, VSCODE_THEME_NAME } from './editorTheme.js';
+import { defineEditorTheme, editorHex, isHexColor, semanticTokenRules, VSCODE_THEME_NAME } from './editorTheme.js';
+
+export { isHexColor };
 
 // Values taken from an imported VS Code theme end up concatenated into a global
 // `<style>` block. Anything that is not a colour literal could close the rule and
 // open a new one (`#fff; } * { display:none; background-image:url(https://evil) } :root {`),
 // which repaints or hides the whole UI on every launch because the theme name is
 // persisted. Validate before the value is ever interpolated.
-const hexColorPattern = /^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
 const numericComponent = String.raw`(?:\d{1,3}(?:\.\d+)?%?)`;
 const alphaComponent = String.raw`(?:\d{1,3}(?:\.\d+)?%?|\.\d+)`;
 const rgbColorPattern = new RegExp(
@@ -46,13 +47,9 @@ export function isSafeCssColor(value: unknown): value is string {
 	if (typeof value !== 'string') return false;
 	const trimmed = value.trim();
 	if (!trimmed || trimmed.length > 64) return false;
-	if (hexColorPattern.test(trimmed)) return true;
+	if (isHexColor(trimmed)) return true;
 	if (rgbColorPattern.test(trimmed) || rgbSpaceColorPattern.test(trimmed)) return true;
 	return namedColors.has(trimmed.toLowerCase());
-}
-
-export function isHexColor(value: unknown): value is string {
-	return typeof value === 'string' && hexColorPattern.test(value.trim());
 }
 
 /**
@@ -260,7 +257,7 @@ export function monacoTokenRules(tokenColors: unknown): MonacoTokenRule[] {
 				if (!trimmed) continue;
 				const rule: MonacoTokenRule = {
 					token: trimmed,
-					foreground: item.settings.foreground?.trim().replace('#', ''),
+					foreground: item.settings.foreground ? editorHex(item.settings.foreground).slice(1) : undefined,
 					fontStyle: item.settings.fontStyle,
 				};
 				rules.push(rule);
@@ -380,18 +377,11 @@ export async function parseAndApplyVscodeTheme(themeJsonStr: string, name: strin
 		if (monaco && isCurrent()) {
 			const rules = importedThemeRules(theme.tokenColors, isDark);
 
-			// Monaco only understands hex colours here; anything else makes
-			// `defineTheme` throw and drops the whole editor theme.
-			const monacoColors: Record<string, string> = {};
-			for (const [key, value] of Object.entries(colors)) {
-				if (isHexColor(value)) monacoColors[key] = value;
-			}
-
-			monaco.editor.defineTheme(VSCODE_THEME_NAME, {
+			defineEditorTheme(monaco, `vscode:${name}`, {
 				base: isDark ? 'vs-dark' : 'vs',
 				inherit: true,
-				rules: rules,
-				colors: monacoColors,
+				rules,
+				colors,
 			});
 
 			monaco.editor.setTheme(VSCODE_THEME_NAME);
