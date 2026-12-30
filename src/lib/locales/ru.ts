@@ -248,7 +248,7 @@ export default {
         unpinWindowTag: 'Открепить метку',
         closeWindowTag: 'Закрыть метку',
         cut: 'Вырезать',
-        copy: 'Скопировать',
+        copy: 'Копировать',
         paste: 'Вставить',
         selectAll: 'Выбрать всё',
         temporaryHighlight: 'Временное выделение',
@@ -338,7 +338,7 @@ export default {
         wholeWord: 'Слово целиком'
     },
     toast: {
-        recoveryFailed: 'Не удалось сохранить изменения.',
+        recoveryFailed: 'Не удалось создать резервную копию несохранённых изменений.',
         imageSavedSuccessfully: 'Изображение сохранено',
         failedToSaveImage: 'Не удалось сохранить изображение',
         diagramSavedAsSVG: 'Диаграмма сохранена как SVG',
@@ -347,7 +347,7 @@ export default {
         exportPdfFailed: 'Не удалось экспортировать в PDF',
         exportingPdf: 'Экспорт в PDF…',
         reloadedFromDisk: 'Перезагружено с диска',
-        remoteImageNotSupported: 'Сохранение изображения в сети пока не поддерживается',
+        remoteImageNotSupported: 'Сохранение изображений из интернета пока не поддерживается',
         openFailed: 'Не удалось открыть {{target}}',
         launchableLinkRevealed: '{{target}} может запустить программу, поэтому показан в папке, а не открыт',
         unsupportedFile: 'Неподдерживаемый тип файла: {{filename}}',
