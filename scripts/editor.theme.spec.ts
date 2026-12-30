@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
 
 import { defineAppThemes, monacoThemeName, updateEditorColors } from '../src/lib/utils/editorTheme.js';
-import { THEME_COLOR_SLOTS } from '../src/lib/utils/themeColorSlots.js';
+import { normalizeThemeColorOverrides, THEME_COLOR_SLOTS } from '../src/lib/utils/themeColorSlots.js';
 import { loadVscodeTheme } from '../src/lib/utils/theme.js';
 
 // Module-level on purpose: vitest hoists `vi.mock` and `vi.hoisted` to the top of the file.
@@ -75,4 +75,18 @@ test('only Background and Text change Monaco, even when a preview colour shares 
 		updateEditorColors({ light: { [cssVar]: '#123456' } });
 		expect(defined.get(name), cssVar).toBe(original);
 	}
+});
+
+test('CSS colours from settings and a VS Code theme reach Monaco as hex and reset independently', async () => {
+	const name = monacoThemeName('vscode:Ocean', false);
+	const colors = { 'editor.background': 'navy', 'editor.foreground': 'rgb(255, 255, 255)' };
+	await loadVscodeTheme('Ocean', async () => JSON.stringify({ colors }));
+	const original = { 'editor.background': '#000080', 'editor.foreground': '#ffffff' };
+	expect(defined.get(name)).toEqual(original);
+	updateEditorColors(normalizeThemeColorOverrides({
+		'vscode:Ocean': { '--color-canvas-default': 'rgb(255, 0, 0)', '--color-fg-default': 'blue' },
+	}));
+	expect(defined.get(name)).toEqual({ 'editor.background': '#ff0000', 'editor.foreground': '#0000ff' });
+	updateEditorColors({});
+	expect(defined.get(name)).toEqual(original);
 });

@@ -1,4 +1,5 @@
-import { isHexColor } from './themeColorValidation.js';
+import { resolveCssColor } from './themeColorProbe.js';
+import { isHexColor, isSafeCssColor } from './themeColorValidation.js';
 import { THEME_COLOR_SLOTS, type ThemeColorOverrides } from './themeColorSlots.js';
 import type { editor as MonacoEditor } from 'monaco-editor';
 
@@ -228,6 +229,13 @@ export function editorHex(value: string): string {
 	return hex.length <= 5 ? '#' + hex.slice(1).replace(/./g, '$&$&') : hex;
 }
 
+function editorColor(value: string | undefined): string | null {
+	if (!value) return null;
+	if (isHexColor(value)) return editorHex(value);
+	if (!isSafeCssColor(value) || value.trim().toLowerCase() === 'currentcolor') return null;
+	return resolveCssColor(value);
+}
+
 type ThemeHost = { editor: { defineTheme: typeof MonacoEditor.defineTheme } };
 const editorSlots = THEME_COLOR_SLOTS.filter(slot => slot.target === 'css+monaco');
 
@@ -246,7 +254,9 @@ export function defineEditorTheme(monaco: ThemeHost, key: string, base: MonacoEd
 	// A non-hex CSS colour can invalidate the entire Monaco theme.
 	const original: Record<string, string> = {};
 	for (const [id, value] of Object.entries(base.colors)) {
-		if (isHexColor(value)) original[id] = editorHex(value);
+		if (!isHexColor(value) && !editorSlots.some(({ source }) => source === id)) continue;
+		const color = editorColor(value);
+		if (color) original[id] = color;
 	}
 	// Monaco appends defaults to shared token rules. Omitting either on reset
 	// would inherit the last override instead of the vs / vs-dark default.
@@ -256,8 +266,8 @@ export function defineEditorTheme(monaco: ThemeHost, key: string, base: MonacoEd
 	const refresh = () => {
 		const colors = { ...original };
 		for (const { cssVar, source } of editorSlots) {
-			const value = overrides[key]?.[cssVar];
-			if (value && isHexColor(value)) colors[source] = editorHex(value);
+			const color = editorColor(overrides[key]?.[cssVar]);
+			if (color) colors[source] = color;
 		}
 		if (previous && editorSlots.every(({ source }) => previous?.[source] === colors[source])) return;
 		monaco.editor.defineTheme(name, { ...base, colors });

@@ -1023,7 +1023,7 @@
 			{:else if row.kind === 'themeColor'}
 				{@const cssVar = row.slot.cssVar}
 				{@const changed = changedThemeColors[cssVar]}
-				{@render colorControl(row.id, t(row.labelKey, settings.language), changed ?? themeColors[cssVar] ?? '', changed !== undefined, row.inactive?.(settings) ?? false, (v) => settings.setThemeColor(colorTheme, cssVar, v), t('settings.colorFollowTheme', settings.language))}
+				{@render colorControl(row.id, t(row.labelKey, settings.language), changed?.startsWith('#') ? changed : themeColors[cssVar] ?? '', changed !== undefined, row.inactive?.(settings) ?? false, (v) => settings.setThemeColor(colorTheme, cssVar, v), t('settings.colorFollowTheme', settings.language))}
 			{:else if row.kind === 'toggle'}
 				<label class="toggle">
 					{#if row.key}
