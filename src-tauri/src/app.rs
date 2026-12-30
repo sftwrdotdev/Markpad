@@ -82,12 +82,15 @@ pub fn run() {
         .on_window_event(window_runtime::handle_window_event)
         .build(tauri::generate_context!())
         .expect("error while building tauri application")
-        .run(|_app_handle, _event| {
+        .run(|app_handle, event| {
+            if matches!(event, tauri::RunEvent::Exit) {
+                window_runtime::save_window_geometry(app_handle);
+            }
             #[cfg(target_os = "macos")]
-            if let tauri::RunEvent::Opened { urls } = _event {
+            if let tauri::RunEvent::Opened { urls } = event {
                 for path in opened_file_paths(urls) {
-                    window_runtime::forget_command_line_open(_app_handle, &path);
-                    window_runtime::deliver_opened_path(_app_handle, path);
+                    window_runtime::forget_command_line_open(app_handle, &path);
+                    window_runtime::deliver_opened_path(app_handle, path);
                 }
             }
         });
@@ -223,8 +226,13 @@ fn setup<R: Runtime>(app: &mut tauri::App<R>) -> Result<(), Box<dyn std::error::
     // Shadow left on from the start: window-state restores the size while
     // the window is built, and a shadow switched on afterwards turns the
     // Windows resize frame into lost client area on every launch (#1077).
-    .resizable(true)
-    .center();
+    .resizable(true);
+
+    // Only center on first launch; once window-state has saved geometry for
+    // the launch window, let the plugin restore the last position and size.
+    if !window_runtime::has_saved_window_geometry(app.handle(), window_runtime::LAUNCH_LABEL) {
+        window_builder = window_builder.center();
+    }
 
     #[cfg(target_os = "macos")]
     {

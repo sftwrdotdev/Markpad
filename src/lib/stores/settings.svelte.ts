@@ -563,7 +563,8 @@ export class SettingsStore {
 	openFileMode = $state<OpenFileMode>(DEFAULT_OPEN_FILE_MODE);
 	/** Where a file opened from outside goes with several windows open. See `OpenFileTarget`. */
 	openFileTarget = $state<OpenFileTarget>(DEFAULT_OPEN_FILE_TARGET);
-	newFileDefaultMode = $state(true);
+	// Default new files to preview mode (preview supports inline editing).
+	newFileDefaultMode = $state(false);
 	showRecentFiles = $state(true);
 	/**
 	 * On, because the suffix is silent until it is needed: it appears only when

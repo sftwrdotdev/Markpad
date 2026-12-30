@@ -10,6 +10,7 @@ use std::sync::{
 };
 use std::time::Duration;
 use tauri::{AppHandle, Manager, Runtime, State};
+use tauri_plugin_window_state::AppHandleExt;
 use tauri_specta::Event;
 
 pub struct WatcherState {
@@ -914,6 +915,9 @@ pub fn load_window_state(window: tauri::Window, app: AppHandle) -> Option<String
 #[tauri::command]
 #[specta::specta]
 pub fn forget_window_state(window: tauri::Window, app: AppHandle) -> Result<(), String> {
+    // Capture size/position before paths that end with `window.destroy()` (e.g.
+    // closing the last tab), since `destroy()` skips `CloseRequested`.
+    save_window_geometry(&app);
     forget_window_state_in(&config_dir(&app)?, window.label())
 }
 
@@ -1840,22 +1844,51 @@ fn route_launch_files(
 }
 
 /// What the window-state plugin keeps for every window.
+/// `VISIBLE` is excluded so cold starts stay hidden until the frontend calls
+/// `show_window`, and hidden/minimized states never stop geometry restoring.
 pub fn geometry_flags() -> tauri_plugin_window_state::StateFlags {
     use tauri_plugin_window_state::StateFlags;
-    StateFlags::SIZE
-        | StateFlags::POSITION
-        | StateFlags::MAXIMIZED
-        | StateFlags::VISIBLE
-        | StateFlags::FULLSCREEN
+    StateFlags::SIZE | StateFlags::POSITION | StateFlags::MAXIMIZED | StateFlags::FULLSCREEN
+}
+
+/// Whether `tauri-plugin-window-state` already has saved geometry for `label`.
+pub fn has_saved_window_geometry<R: Runtime>(app: &AppHandle<R>, label: &str) -> bool {
+    let Ok(config) = crate::portable::config_dir(app) else {
+        return false;
+    };
+    let path = config.join(tauri_plugin_window_state::DEFAULT_FILENAME);
+    fs::read_to_string(path)
+        .ok()
+        .and_then(|json| {
+            serde_json::from_str::<serde_json::Map<String, serde_json::Value>>(&json).ok()
+        })
+        .is_some_and(|entries| entries.contains_key(label))
+}
+
+/// Persists every open window's size, position and maximized/fullscreen state
+/// through `tauri-plugin-window-state`.
+pub fn save_window_geometry<R: Runtime>(app: &AppHandle<R>) {
+    let _ = app.save_window_state(geometry_flags());
 }
 
 pub fn handle_window_event<R: Runtime>(window: &tauri::Window<R>, event: &tauri::WindowEvent) {
     match event {
+        tauri::WindowEvent::CloseRequested { .. } => {
+            save_window_geometry(window.app_handle());
+        }
         tauri::WindowEvent::Focused(true) => {
             let label = window.label();
             if is_viewer_label(label) {
                 let state = window.state::<AppState>();
                 *lock_recover(&state.last_focused_viewer) = Some(label.to_string());
+            }
+        }
+        tauri::WindowEvent::Focused(false) => {
+            if is_viewer_label(window.label())
+                && window.is_visible().unwrap_or(false)
+                && !window.is_minimized().unwrap_or(false)
+            {
+                save_window_geometry(window.app_handle());
             }
         }
         tauri::WindowEvent::Destroyed => {

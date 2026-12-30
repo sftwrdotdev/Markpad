@@ -36,6 +36,13 @@ export async function handlePreviewClick(e: MouseEvent, deps: PreviewClickDeps) 
 		return;
 	}
 
+	// Keep inline editing selections intact when dragging inside links or near media.
+	const selection =
+		typeof document !== 'undefined' && typeof document.getSelection === 'function'
+			? document.getSelection()
+			: null;
+	if (selection && !selection.isCollapsed) return;
+
 	const a = target.closest('a');
 	if (a) {
 		const href = a.getAttribute('href');

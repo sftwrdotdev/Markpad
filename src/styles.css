@@ -120,8 +120,6 @@ body {
 		--color-danger-emphasis: #da3633;
 		--color-done-fg: #a371f7;
 		--color-done-emphasis: #8957e5;
-		--color-done-fg: #a371f7;
-		--color-done-emphasis: #8957e5;
 		--color-window-border-top: #3E3E3E;
 		--color-canvas-overlay: #2d2e30;
 		--tab-active-bg: #2d2e30;
@@ -158,8 +156,6 @@ body {
 	--color-danger-emphasis: #da3633;
 	--color-done-fg: #a371f7;
 	--color-done-emphasis: #8957e5;
-	--color-done-fg: #a371f7;
-	--color-done-emphasis: #8957e5;
 	--color-window-border-top: #3E3E3E;
 	--color-canvas-overlay: #2d2e30;
 	--tab-active-bg: #2d2e30;
@@ -180,12 +176,6 @@ body {
 
 /* KaTeX Adjustment */
 .katex-display {
-	/* `overflow-y: hidden` keeps a wide formula's horizontal scrollbar from
-	   bringing a vertical one, but it also clips at the padding edge. KaTeX
-	   sizes the block from its own font metrics, and a glyph it has no metrics
-	   for — the CJK label on an mhchem arrow, `->[燃烧]` — draws taller than
-	   the box, so its top was cut off. The padding is that headroom; the margin
-	   gives it back, so the block still sits 1.5em from its neighbours. */
 	margin: 1.1em 0 !important;
 	padding: 0.4em 0;
 	overflow-x: auto;
@@ -211,10 +201,6 @@ body {
 	background: transparent;
 }
 
-/* A 12px thumb that keeps its width and only darkens under the pointer, as
-   Monaco's does, with Fluent's 4px control corner (5px less the 1px
-   transparent border). 22px is Monaco's 20px minimum slider length plus that
-   border at each end. Keep in step with the Monaco scrollbar in Editor.svelte. */
 ::-webkit-scrollbar-thumb {
 	background-color: rgba(120, 120, 120, 0.35);
 	border-radius: 5px;
@@ -242,19 +228,28 @@ body {
 	word-wrap: break-word;
 	overflow-wrap: anywhere;
 	text-align: left;
-	/* Space CJK from Latin. Ignored where unsupported. */
 	text-autospace: normal;
 	user-select: text;
 	-webkit-user-select: text;
 }
 
-/* Only prose without document-authored alignment follows its own inline start. */
+/* Inline editing inside the preview host. */
+.viewer-content > .markdown-body {
+	display: flex;
+	flex-direction: column;
+}
+
+.markdown-body .markdown-blocks[contenteditable="true"] {
+	flex: 1 0 auto;
+	outline: none;
+	caret-color: var(--color-fg-default);
+	min-height: 1.5em;
+}
+
 .markdown-body :where(p, h1, h2, h3, h4, h5, h6)[dir="auto"]:where([data-markpad-auto-align]) {
 	text-align: start;
 }
 
-/* Every Newline Breaks the Line off: a newline in a paragraph reads as the space
-   after the hidden `<br>`, as CommonMark renders it (#967). */
 .markdown-body.soft-breaks br.softbreak {
 	display: none;
 }
@@ -540,12 +535,6 @@ body {
 	text-decoration: underline dotted;
 }
 
-/*
- * The colours an imported VS Code theme gives Markdown, applied to the rendered
- * construct rather than to the markup that produced it (#682). Every fallback
- * is the value the rule had before, so a built-in theme — which has no
- * `tokenColors` to take — renders exactly as it did.
- */
 .markdown-body b,
 .markdown-body strong {
 	font-weight: 600;
@@ -716,12 +705,6 @@ body {
 .markdown-body table {
 	border-spacing: 0;
 	border-collapse: collapse;
-	/* Behave like GitHub: keep natural column widths and let a genuinely wide
-	   table scroll horizontally within the content column instead of being
-	   clipped by the article's `overflow-x: hidden`. `display: block` turns the
-	   table itself into the scroll container; cells still wrap (see the
-	   white-space/overflow-wrap rules below), so tables whose content fits keep
-	   wrapping and never show a scrollbar. */
 	display: block;
 	width: max-content;
 	max-width: 100%;
@@ -740,14 +723,11 @@ body {
 	padding: 6px 13px;
 	border: 1px solid var(--color-border-default);
 	white-space: normal;
-	/* Not `anywhere`: that lets a column shrink to one character, so a long
-	   neighbour squeezes a short column into breaking mid-word (#927). */
 	overflow-wrap: break-word;
 	word-break: normal;
 	font-variant-numeric: tabular-nums;
 }
 
-/* Set by `tableColumnResize.ts` while the pointer is on a column border. */
 .markdown-body.column-resize-hover {
 	cursor: col-resize;
 	user-select: none;
@@ -758,8 +738,6 @@ body {
 	border-top: 1px solid var(--color-border-muted);
 }
 
-/* `table-plain` is Preview → Alternating Table Rows off (#849), on the live
-   preview and on both exports. */
 .markdown-body:not(.table-plain) table tr:nth-child(2n) {
 	background-color: var(--color-canvas-subtle);
 }
@@ -831,41 +809,40 @@ body {
 	-webkit-user-select: none;
 	z-index: 10;
 }
+
 .foldable-header {
 	position: relative;
 	overflow: visible !important;
 }
+
 .markdown-body .foldable-header:hover > .header-fold-icon,
 .markdown-body .foldable-header.is-collapsed > .header-fold-icon {
-	opacity: 0.5; /* show on hover or when collapsed */
+	opacity: 0.5;
 }
+
 .markdown-body .header-fold-icon:hover {
 	opacity: 1 !important;
 }
-/* `>` throughout: a heading's content wrapper holds the headings below it, so
- * a descendant selector turned every nested chevron as the section folded. */
+
 .markdown-body .foldable-header.is-collapsed > .header-fold-icon {
 	transform: rotate(-90deg);
 }
+
 .foldable-content-wrapper {
 	height: var(--fold-content-height, auto);
 	transition: height 0.25s ease, opacity 0.25s ease;
 	opacity: 1;
-	overflow: visible; /* show carets in the gutter when expanded */
+	overflow: visible;
 }
 
 .foldable-content-wrapper.is-collapsed {
 	height: 0;
 	opacity: 0;
-	overflow: hidden; /* must hide when collapsed */
+	overflow: hidden;
 }
 
 .markdown-alert-content {
 	display: grid;
-	/* `minmax(0, …)`, not a bare `fr`: WebKit (macOS, Linux) keeps the height a
-	   bare `1fr` row got at a narrower width, so a callout first laid out in the
-	   zero-width preview pane stays that tall after Ctrl+E widens it (#850). The
-	   collapsed value is spelled the same way so the two still interpolate. */
 	grid-template-rows: minmax(0, 1fr);
 	transition: grid-template-rows 0.25s ease, opacity 0.25s ease;
 	opacity: 1;
@@ -875,12 +852,14 @@ body {
 .markdown-alert-content.is-collapsed {
 	grid-template-rows: minmax(0, 0fr);
 	opacity: 0;
-	overflow: hidden; /* must hide when collapsed */
+	overflow: hidden;
 }
+
 .content-inner {
 	min-height: 0;
-	overflow: visible; /* show carets in the gutter when expanded */
+	overflow: visible;
 }
+
 .is-collapsed > .content-inner {
 	overflow: hidden;
 }
@@ -888,15 +867,16 @@ body {
 .callout-toggle {
 	cursor: pointer;
 }
+
 .callout-fold-icon {
 	transition: transform 0.2s ease;
 	margin-left: auto;
 	flex-shrink: 0;
 }
+
 .callout-foldable.is-collapsed > .markdown-alert-title > .callout-fold-icon {
 	transform: rotate(-90deg);
 }
-
 
 .markdown-body h2 {
 	color: var(--md-h2, var(--md-heading, inherit));
@@ -952,8 +932,6 @@ body {
 	padding-left: 2em;
 }
 
-/* A task item is a grid, where margins do not collapse, so a nested list's
- * margin would add 16px per level under the last sub-task (#911). */
 .markdown-body ul ul,
 .markdown-body ul ol,
 .markdown-body ol ol,
@@ -1008,23 +986,11 @@ body {
 	color: var(--md-code, inherit);
 }
 
-/* Inline code's copy badge (inlineCodeCopy.ts). Two pseudo-elements rather
-   than a node in the document, so copy, find and cursor mapping never meet
-   it: ::before is the badge's box, ::after the icon masked out of a fill in
-   the text colour. Scoped to the live preview's class, so an exported file,
-   which copies this stylesheet but runs no script, shows no badge it cannot
-   act on. The selector skips the same code the click handler does: code in a
-   block, and code anywhere inside a link, which a click has to follow. */
 .copyable-inline-code code:not(pre code, a code) {
 	position: relative;
 	--inline-copy-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='9' y='9' width='13' height='13' rx='2' ry='2'/%3E%3Cpath d='M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1'/%3E%3C/svg%3E") center / 13px 13px no-repeat;
 }
 
-/* The badge floats above the code's right end, so it covers no text on the
-   code's own line. A pseudo-element is part of its element for :hover, so
-   ::before's transparent bottom border bridges the gap: a pointer moving up
-   onto the badge never leaves the hover. Hiding is delayed (the visibility
-   transition), so a pointer that strays off for a moment finds it still there. */
 .copyable-inline-code code:not(pre code, a code)::before,
 .copyable-inline-code code:not(pre code, a code)::after {
 	content: '';
@@ -1251,7 +1217,6 @@ body {
 .markdown-body .markdown-alert {
 	padding: 0;
 	margin-bottom: 0.5rem;
-	
 	color: inherit;
 	border-left: 0.25rem solid var(--color-border-default);
 	border-radius: 8px;
@@ -1271,6 +1236,7 @@ body {
 	display: flex;
 	align-items: center;
 }
+
 .markdown-body .markdown-alert.callout-title-only > .markdown-alert-title {
 	padding-bottom: 8px !important;
 }
@@ -1295,10 +1261,12 @@ body {
 .markdown-body .markdown-alert-content {
 	padding: 0 16px 0 16px;
 }
+
 .markdown-body .markdown-alert-content > *:first-child,
 .markdown-body .content-inner > *:first-child {
 	margin-top: 0 !important;
 }
+
 .markdown-body .markdown-alert-content > *:last-child {
 	margin-bottom: 0 !important;
 }
@@ -1311,8 +1279,6 @@ body {
 	color: var(--color-accent-fg);
 }
 
-
-
 .markdown-body .markdown-alert-tip {
 	border-left-color: var(--color-success-fg);
 }
@@ -1320,8 +1286,6 @@ body {
 .markdown-body .markdown-alert-tip > .markdown-alert-title {
 	color: var(--color-success-fg);
 }
-
-
 
 .markdown-body .markdown-alert-important {
 	border-left-color: var(--color-done-fg);
@@ -1331,8 +1295,6 @@ body {
 	color: var(--color-done-fg);
 }
 
-
-
 .markdown-body .markdown-alert-warning {
 	border-left-color: var(--color-attention-fg);
 }
@@ -1340,8 +1302,6 @@ body {
 .markdown-body .markdown-alert-warning > .markdown-alert-title {
 	color: var(--color-attention-fg);
 }
-
-
 
 .markdown-body .markdown-alert-caution {
 	border-left-color: var(--color-danger-fg);
@@ -1361,14 +1321,147 @@ body {
 	overflow-x: auto;
 }
 
+/* Google AI Studio–style collapsible code block card */
 .code-block-shell {
 	position: relative;
-	margin-bottom: 16px;
+	margin: 14px 0 16px;
+	border-radius: 12px;
+	border: 1px solid var(--color-border-muted);
+	background-color: var(--color-canvas-subtle);
+	overflow: hidden;
 }
 
-/* The gutter sits in the <pre>'s left padding. Lines must not wrap, or a
-   number would stand beside the first row of a wrapped line only and every
-   number below it would drift; the block scrolls sideways instead. */
+.code-block-header {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	min-height: 40px;
+	padding: 0 10px 0 14px;
+	background-color: transparent;
+	border-bottom: 1px solid var(--color-border-muted);
+	user-select: none;
+	-webkit-user-select: none;
+	font-family: var(--win-font);
+	transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.code-block-shell.is-collapsed > .code-block-header {
+	border-bottom-color: transparent;
+}
+
+.code-block-header.is-collapsible {
+	cursor: pointer;
+}
+
+.code-block-header.is-collapsible:hover {
+	background-color: var(--color-neutral-muted);
+}
+
+.code-block-title {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-width: 0;
+	color: var(--color-fg-default);
+	font-size: 13px;
+	font-weight: 500;
+}
+
+.code-block-icon {
+	flex-shrink: 0;
+	color: var(--color-fg-muted);
+}
+
+.code-block-lang {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.code-block-actions {
+	display: flex;
+	align-items: center;
+	gap: 2px;
+	flex-shrink: 0;
+}
+
+.code-block-copy,
+.code-block-toggle {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-width: 30px;
+	height: 30px;
+	padding: 0 6px;
+	border: none;
+	border-radius: 6px;
+	background: transparent;
+	color: var(--color-fg-muted);
+	cursor: pointer;
+	font-family: var(--win-font);
+	font-size: 11px;
+	transition: background-color 0.15s ease, color 0.15s ease, opacity 0.15s ease;
+}
+
+.code-block-copy:hover,
+.code-block-copy:focus-visible,
+.code-block-toggle:hover,
+.code-block-toggle:focus-visible {
+	background-color: var(--color-neutral-muted);
+	color: var(--color-fg-default);
+}
+
+.code-block-copy:focus-visible,
+.code-block-toggle:focus-visible {
+	outline: 2px solid var(--color-accent-fg);
+	outline-offset: -1px;
+}
+
+.code-block-copy.copied {
+	background-color: var(--color-accent-fg);
+	color: #fff;
+}
+
+.code-block-chevron {
+	display: block;
+	transition: transform 0.2s ease;
+	transform: rotate(180deg);
+}
+
+.code-block-shell.is-collapsed .code-block-chevron {
+	transform: rotate(0deg);
+}
+
+.code-block-body {
+	display: grid;
+	grid-template-rows: minmax(0, 1fr);
+	opacity: 1;
+	visibility: visible;
+	transition: grid-template-rows 0.2s ease, opacity 0.2s ease, visibility 0.2s;
+}
+
+.code-block-shell.is-collapsed > .code-block-body {
+	grid-template-rows: minmax(0, 0fr);
+	opacity: 0;
+	visibility: hidden;
+	overflow: hidden;
+	pointer-events: none;
+}
+
+.code-block-inner {
+	position: relative;
+	min-height: 0;
+	overflow: hidden;
+}
+
+.markdown-body .code-block-shell .code-block-inner > pre {
+	margin: 0;
+	padding: 14px 16px 16px;
+	background-color: transparent;
+	border-radius: 0;
+}
+
 .markdown-body pre.has-code-gutter {
 	padding-left: 4em;
 	overflow-x: auto;
@@ -1379,11 +1472,6 @@ body {
 	white-space: pre;
 }
 
-/* A sibling of the <pre> in the shell, laid over its left padding. The same
-   code font and size the preview gives the <pre> and its <code> (MarkdownViewer
-   sets both from --code-font and --code-font-size), and the same line height,
-   so each number sits on its line. Opaque, so code scrolled sideways passes
-   under it. */
 .code-gutter {
 	position: absolute;
 	z-index: 1;
@@ -1391,22 +1479,20 @@ body {
 	left: 0;
 	box-sizing: border-box;
 	width: 3.5em;
-	padding: 18px 0.5em 0 0;
+	padding: 14px 0.5em 0 0;
 	font-family: var(--code-font, Consolas, monospace);
 	font-size: var(--code-font-size, 14px);
 	line-height: 1.45;
 	text-align: right;
 	white-space: pre;
-	background-color: var(--color-canvas-subtle);
-	border-top-left-radius: 6px;
+	background-color: transparent;
 	color: var(--md-code-line-number, var(--color-fg-muted));
 	user-select: none;
 	-webkit-user-select: none;
 	pointer-events: none;
 }
 
-
-.lang-label {
+.mermaid-diagram > .lang-label {
 	position: absolute;
 	top: 6px;
 	right: 8px;
@@ -1430,19 +1516,19 @@ body {
 	justify-content: center;
 }
 
-.lang-label:hover,
-.lang-label:focus-visible {
+.mermaid-diagram > .lang-label:hover,
+.mermaid-diagram > .lang-label:focus-visible {
 	opacity: 1;
 	background: var(--color-neutral-muted);
 }
 
-.lang-label.copied {
+.mermaid-diagram > .lang-label.copied {
 	opacity: 1;
 	background: var(--color-accent-fg);
 	color: white;
 }
 
-.lang-label svg {
+.mermaid-diagram > .lang-label svg {
 	display: block;
 	height: 14px;
 	width: 14px;
@@ -1509,43 +1595,18 @@ body {
 	background-color: var(--color-accent-fg);
 }
 
-/*
- * A tab switch draws the new tab's layout without animating it.
- * `MarkdownViewer.svelte` adds `tab-switching` to `.layout-container`, forces a
- * style recalculation and removes the class, all before the first paint. The
- * selectors are the elements whose transitions follow per-tab state: the
- * outline wrapper's shadow and the toggle button's position.
- *
- * Keep this in styles.css. The class is added through `classList`, so Svelte
- * would prune these selectors from the component's scoped `<style>` and every
- * transition would come back silently. `!important` beats the scoped
- * declarations.
- */
 .layout-container.tab-switching .toc-overlay-wrapper,
 .layout-container.tab-switching .toc-toggle-floating {
 	transition: none !important;
 }
 
 /* print styles for pdf export */
-/* The PDF/print route renders the document from the buffer into `#print-root`
-   (see `exportAsPdf`), the same article the HTML export writes to disk. The
-   sheet below reveals that element and hides the rest of the app, so nothing on
-   screen — title bar, tab strip, splitter, find highlights, fold state — can
-   reach paper, and a new part of the interface cannot leak onto a page by being
-   forgotten here. It used to print the live window, and this block was a list of
-   app parts being subtracted back out: fifteen issues over five months were that
-   list missing an entry (#668).
-
-   What is left is typography for paper. */
 @media print {
 	@page {
 		margin: 0;
 		size: auto;
 	}
 
-	/* `#app` is `display: contents`, so the viewer's own markup and the print
-	   article are siblings here. Structural rather than a list of names: a part
-	   added to the interface tomorrow is hidden by the same rule. */
 	body > :not(#app) {
 		display: none !important;
 	}
@@ -1566,12 +1627,6 @@ body {
 		padding: 0 !important;
 	}
 
-	/* A callout written as "> [!note]-" carries its collapsed state in the
-	   markup itself, so it arrives here collapsed: text that is in the document,
-	   clipped to zero height, on a page that has no way to open it. Heading
-	   folds arrive open — the render is handed an empty fold state. The HTML
-	   export takes the same position from the other side (see
-	   `buildExportDocument`). */
 	.foldable-content-wrapper.is-collapsed {
 		height: auto !important;
 		overflow: visible !important;
@@ -1582,19 +1637,29 @@ body {
 		overflow: visible !important;
 		opacity: 1 !important;
 	}
+	.code-block-shell.is-collapsed > .code-block-body {
+		grid-template-rows: minmax(0, 1fr) !important;
+		opacity: 1 !important;
+		visibility: visible !important;
+		overflow: visible !important;
+		pointer-events: auto !important;
+	}
+	.code-block-header {
+		cursor: default !important;
+	}
 	.foldable-content-wrapper .content-inner,
-	.markdown-alert-content .content-inner {
+	.markdown-alert-content .content-inner,
+	.code-block-inner {
 		overflow: visible !important;
 	}
 	.markdown-body .header-fold-icon,
 	.markdown-body .callout-fold-icon,
-	.lang-label {
+	.lang-label,
+	.code-block-copy,
+	.code-block-toggle {
 		display: none !important;
 	}
 
-	/* A rule of its own: a selector list fails as a whole in any engine that
-	   rejects one member, and pseudo-elements are the member most likely to be
-	   rejected — that would bring the fold chevrons back onto paper with it. */
 	.copyable-inline-code code::before,
 	.copyable-inline-code code::after {
 		display: none !important;
@@ -1640,8 +1705,6 @@ body {
 		orphans: 3;
 		widows: 3;
 	}
-	/* Coloured headings are for reading on screen (#171): a PDF keeps the
-	   theme's heading colour. */
 	.markdown-body :is(h1, h2, h3, h4, h5) {
 		color: var(--md-heading, inherit);
 	}
@@ -1662,6 +1725,7 @@ body {
 	.markdown-body pre,
 	.markdown-body blockquote,
 	.markdown-body .markdown-alert,
+	.markdown-body .code-block-shell,
 	.markdown-body table,
 	.markdown-body figure,
 	.markdown-body img,
@@ -1718,9 +1782,6 @@ body {
 		height: auto !important;
 		margin: 1em auto;
 	}
-	/* An image or a diagram taller than the paper used to be clipped at the page
-	   break rather than scaled; 9in fits both Letter and A4 inside the
-	   page margins above. */
 	.markdown-body img,
 	.markdown-body .mermaid-diagram svg {
 		max-height: 9in !important;
@@ -1740,10 +1801,6 @@ body {
 	}
 }
 
-/* Paper is white whatever the screen is wearing, so the print article carries
-   the light palette rather than the app's current theme. Declared on the
-   element, so it wins over the theme's own `:root` definitions for this
-   subtree. */
 #print-root {
 	display: none;
 }
@@ -1828,9 +1885,6 @@ body {
 	opacity: 1;
 }
 
-/* On the item, not the list: comrak marks the whole `<ul>` once any item is a
- * task, and `list-style` inherits, so a plain item beside a task lost its
- * bullet. */
 .markdown-body li.task-list-item {
 	list-style: none;
 }
@@ -1899,23 +1953,6 @@ body {
 	transform: rotate(45deg);
 }
 
-/*
- * Strike and dim a completed task. `task-done` is the class the app sets; the
- * `:has` selectors are the fallback for reload and initial state. Both paths
- * must change together, or nothing a user sees changes.
- *
- * Every selector names the item's own children, never its descendants, and
- * nothing goes on the `li` itself:
- *
- * - `:has(input:checked)` without `>` matches any ancestor of a ticked item, so
- *   ticking a sub-task struck out every parent above it (#911).
- * - `text-decoration` on the `li` propagates into nested lists, and no
- *   descendant can undo it, so a ticked parent struck out its open sub-tasks.
- * - `opacity` composites once per element that declares it. A rule matching
- *   every descendant multiplied 0.65 down the markup, and KaTeX, twelve spans
- *   deep, landed at 0.65^12 = 0.006 and vanished -- see the two task items in
- *   samples/katex-stress.md.
- */
 .markdown-body li.task-done > .task-text,
 .markdown-body li.task-done > *:not(input):not(.task-text):not(ul):not(ol),
 .markdown-body li.task-list-item:has(> input[data-task-checkbox]:checked) > .task-text,
@@ -1925,7 +1962,6 @@ body {
 	opacity: 0.65;
 }
 
-/* custom highlight colors via --highlight-color variable injected from settings */
 .markdown-body mark {
 	background-color: var(--highlight-color, rgba(255, 208, 0, 0.4));
 	color: inherit;
@@ -1933,12 +1969,10 @@ body {
 	padding: 0 3px;
 }
 
-/* The reader's session-only highlights, drawn without touching the DOM. */
 ::highlight(markpad-annotation) {
 	background-color: var(--highlight-color, rgba(255, 208, 0, 0.4));
 }
 
-/* Highlight Matches of Selection: fainter than a highlight, so the two read apart. */
 ::highlight(markpad-occurrence) {
 	background-color: color-mix(in srgb, var(--color-accent-fg) 20%, transparent);
 }
@@ -1981,61 +2015,19 @@ body {
 	margin-top: 12px !important;
 }
 
-/*
- * Monaco's find widget (Ctrl+F / Ctrl+H in the editor) draws its button
- * tooltips through the hover service, which mounts them *outside* the editor
- * proper — a `.context-view` appended to `.editor-container` — and puts them
- * ABOVE the target. It only flips one below when the tooltip would leave the
- * WINDOW (hoverWidget.js, adjustVerticalHoverPosition), and the widget sits a
- * title bar's height down rather than at the window top, so the flip never
- * fires and the tooltip lands in the strip `.pane` and `.editor-outer` clip
- * away. That is #675: the first row of buttons showed a sliver of a tooltip or
- * none, and the sliver that did reach the button flickered as the pointer
- * crossed it. The second row was fine because its tooltip still fits inside
- * the pane.
- *
- * So drop both clips while the widget is visible. Nothing else escapes: Monaco
- * clips its own content — and the find widget itself, which lives in
- * `.overlayWidgets` — inside `.overflow-guard`, leaving `.context-view` as the
- * only child that can paint outside. `:has(.find-widget.visible)` limits this
- * to while the widget is open.
- *
- * `overflow: clip` with an `overflow-clip-margin` would bound the escape more
- * tightly, but WebKit ships `clip` without the margin property, so it would
- * degrade to a plain clip — a silent no-op on the macOS and Linux builds.
- * `clip-path: inset(-48px 0 0 0)` expresses it exactly and fails for a
- * different reason: it creates a stacking context, which traps the tooltip
- * below the title bar it has to paint over.
- */
 .pane.editor-pane:has(.find-widget.visible),
 .pane.editor-pane:has(.find-widget.visible) .editor-outer {
 	overflow: visible;
 }
 
-/* Monaco writes `z-index: 2576` inline on this node, so only `!important`
-   reaches it, and the title bar it now has to clear is at 9999. Context menus
-   ride the same element and want the same thing: a menu opened near the top of
-   the editor belongs over the title bar, not under it. */
 .context-view {
 	z-index: 10000 !important;
 }
 
-/* The `.context-view` is absolutely positioned inside `.editor-container`, so
-   the tooltip's shrink-to-fit width stops at the editor's right edge, not the
-   window's. In split view the find widget's last buttons sit against that edge:
-   the tooltip wraps to two lines after Monaco has measured it as one and placed
-   it above the button, so the second line lands on the button and the tooltip
-   flickers as the pointer crosses it (#883). Sizing it to its text lets
-   Monaco's own window-edge shift do the placement. `.workbench-hover` keeps its
-   700px cap. */
 .context-view .monaco-hover {
 	width: max-content;
 }
 
-/* The folding chevron sits in a strip that also holds the TOC button's
-   clearance when line numbers are off (`utils/editorOptions.ts`). Monaco
-   centres the chevron in the strip, which would put it under the button;
-   the right end keeps it against the line it folds. */
 .monaco-editor .margin-view-overlays .cldr[class*="codicon-folding-"] {
 	justify-content: flex-end;
 }

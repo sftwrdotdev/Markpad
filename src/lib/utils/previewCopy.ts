@@ -78,8 +78,8 @@ function holderFor(fragment: DocumentFragment): HTMLElement {
  *     the eye, and hides one of them in CSS. Without that CSS both are visible,
  *     so a pasted formula arrives doubled. The visual half stays, because it is
  *     what the user saw.
- *   - The fold chevrons are controls. On paper they control nothing, which is
- *     the same reason `@media print` removes them.
+ *   - The fold chevrons and code-block buttons are controls. On paper they
+ *     control nothing, which is the same reason `@media print` removes them.
  *   - An image's `src` is an `asset://` (or `http://asset.localhost`) URL, a
  *     scheme that exists only inside this app; anything else pasting it gets a
  *     broken image. `file:` is what a desktop application can open. A remote
@@ -89,7 +89,7 @@ export function copyableHtml(fragment: DocumentFragment, tabPath: string, dropSo
 	const holder = holderFor(fragment);
 
 	for (const duplicate of holder.querySelectorAll('.katex-mathml')) duplicate.remove();
-	for (const control of holder.querySelectorAll('.header-fold-icon, .callout-fold-icon')) control.remove();
+	for (const control of holder.querySelectorAll('.header-fold-icon, .callout-fold-icon, .code-block-copy, .code-block-toggle')) control.remove();
 	// Hidden by `.soft-breaks` in the preview, which the clipboard does not carry (#967).
 	if (dropSoftBreaks) for (const br of holder.querySelectorAll('br.softbreak')) br.remove();
 
