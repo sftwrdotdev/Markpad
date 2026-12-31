@@ -70,15 +70,15 @@
 
 	function handleMouseEnter(e: MouseEvent, tool: EditorToolbarTool) {
 		if ((tool.id === 'insert-table-simple' && tablePickerOpen) || (tool.id === 'fmt-callout' && calloutPickerOpen)) return;
-		onshowTooltip?.(e, toolName(tool), getShortcutText(tool), 'below');
+		onshowTooltip?.(e, toolName(tool), getShortcutText(tool));
 	}
 
 	function handleHideMouseEnter(e: MouseEvent) {
-		onshowTooltip?.(e, 'Hide editor toolbar', '', 'below');
+		onshowTooltip?.(e, 'Hide editor toolbar', '');
 	}
 
 	function handleOverflowMouseEnter(e: MouseEvent) {
-		onshowTooltip?.(e, 'More formatting options', '', 'below');
+		onshowTooltip?.(e, 'More formatting options', '');
 	}
 
 	function handleWindowClick(e: MouseEvent) {

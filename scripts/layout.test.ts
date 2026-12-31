@@ -10,6 +10,7 @@ import { activeTocIdForLine, sourceLineOf, type TocLineEntry } from '../src/lib/
 import { editorClearsTocButton, isTocOverhanging, isTocOverPreview } from '../src/lib/utils/tocOverlay.ts';
 import { bindScrollSync } from '../src/lib/utils/editorJumps.js';
 import { FOLD_TRANSITION_MS } from '../src/lib/utils/foldLayout.js';
+import { estimateTooltipSize, positionTooltip } from '../src/lib/utils/tooltipPosition.js';
 import { readSource } from './sourceTree.js';
 
 describe('scroll sync section mapping', () => {
@@ -815,5 +816,96 @@ describe('fold transition in the stylesheet', () => {
 		assert.ok(duration, `no duration in "${height}"`);
 		const ms = Number(duration[1]) * (duration[2] === 's' ? 1000 : 1);
 		assert.ok(FOLD_TRANSITION_MS >= ms, `FOLD_TRANSITION_MS (${FOLD_TRANSITION_MS}ms) must outlast the ${ms}ms height transition`);
+	});
+});
+
+// #1184: tooltips placed below hovered buttons sit under the mouse cursor body
+// (especially with larger OS cursors). positionTooltip avoids below unless no
+// other side fits in the viewport.
+describe('tooltip positioning', () => {
+	const VIEWPORT = { width: 1200, height: 800 };
+
+	test('places tooltip above the target when vertical space allows', () => {
+		const rect = { top: 80, right: 328, bottom: 108, left: 300, width: 28, height: 28 };
+		const placement = positionTooltip(rect, {
+			tooltipSize: estimateTooltipSize('Bold', 'Ctrl+B'),
+			viewport: VIEWPORT,
+		});
+		assert.equal(placement.align, 'top');
+		assert.equal(placement.x, 314);
+		assert.equal(placement.y, 72);
+	});
+
+	test('falls back to left instead of below for titlebar buttons where top has no space', () => {
+		const rect = { top: 4, right: 928, bottom: 32, left: 900, width: 28, height: 28 };
+		const placement = positionTooltip(rect, {
+			tooltipSize: estimateTooltipSize('Reload from Disk', 'F5'),
+			viewport: VIEWPORT,
+		});
+		assert.equal(placement.align, 'left');
+		assert.equal(placement.x, 892);
+		assert.ok(placement.y >= 4, `expected y >= 4, got ${placement.y}`);
+	});
+
+	test('falls back to right when neither top nor left has space', () => {
+		const rect = { top: 4, right: 38, bottom: 32, left: 10, width: 28, height: 28 };
+		const placement = positionTooltip(rect, {
+			tooltipSize: estimateTooltipSize('Menu'),
+			viewport: VIEWPORT,
+		});
+		assert.equal(placement.align, 'right');
+		assert.equal(placement.x, 46);
+		assert.equal(placement.y, 5);
+	});
+
+	test('moves two-line editor toolbar tooltips to the side when top would clip under the viewport edge', () => {
+		const rect = { top: 40, right: 428, bottom: 68, left: 400, width: 28, height: 28 };
+		const placement = positionTooltip(rect, {
+			tooltipSize: estimateTooltipSize('Bold', 'Ctrl+B'),
+			viewport: VIEWPORT,
+		});
+		assert.equal(placement.align, 'left');
+		assert.equal(placement.x, 392);
+		assert.equal(placement.y, 34);
+	});
+
+	test('falls back to below only when top, left and right all lack room', () => {
+		const rect = { top: 4, right: 64, bottom: 32, left: 36, width: 28, height: 28 };
+		const placement = positionTooltip(rect, {
+			tooltipSize: { width: 120, height: 26 },
+			viewport: { width: 100, height: 400 },
+		});
+		assert.equal(placement.align, 'below');
+		assert.equal(placement.y, 40);
+		assert.equal(placement.x, 50);
+	});
+
+	test('clamps top-aligned tooltips inside horizontal viewport bounds', () => {
+		const tooltipSize = { width: 120, height: 26 };
+		const leftPlacement = positionTooltip(
+			{ top: 100, right: 32, bottom: 128, left: 4, width: 28, height: 28 },
+			{ tooltipSize, viewport: VIEWPORT },
+		);
+		assert.equal(leftPlacement.align, 'top');
+		assert.equal(leftPlacement.x, 64);
+
+		const rightPlacement = positionTooltip(
+			{ top: 100, right: 1196, bottom: 128, left: 1168, width: 28, height: 28 },
+			{ tooltipSize, viewport: VIEWPORT },
+		);
+		assert.equal(rightPlacement.align, 'top');
+		assert.equal(rightPlacement.x, 1136);
+	});
+
+	test('respects explicit left/right preference and falls back to opposite side', () => {
+		const rect = { top: 300, right: 40, bottom: 328, left: 12, width: 28, height: 28 };
+		const placement = positionTooltip(rect, {
+			tooltipSize: { width: 140, height: 26 },
+			viewport: VIEWPORT,
+			preferred: 'left',
+		});
+		assert.equal(placement.align, 'right');
+		assert.equal(placement.x, 48);
+		assert.equal(placement.y, 301);
 	});
 });

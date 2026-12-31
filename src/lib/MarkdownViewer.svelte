@@ -109,6 +109,7 @@ import { ChoiceDialog } from './utils/choiceDialog.svelte.js';
 import { contextMenuFor, editorContextMenuItems, imageMenuItems, saveImageAs as saveImageAsFile } from './utils/viewerContextMenu.js';
 import { seedFindBar } from './utils/findSeed.js';
 import { createRecentFiles } from './utils/recentFiles.js';
+import { estimateTooltipSize, positionTooltip, type TooltipAlign } from './utils/tooltipPosition.js';
 
 	const appWindow = getCurrentWindow();
 
@@ -503,7 +504,26 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 		});
 	});
 
-	let tooltip = $state({ show: false, text: '', shortcut: '', html: '', isFootnote: false, x: 0, y: 0, align: 'top' as 'top' | 'right' | 'left' | 'below' });
+	let tooltip = $state({ show: false, text: '', shortcut: '', html: '', isFootnote: false, x: 0, y: 0, align: 'top' as TooltipAlign });
+
+	function showTargetTooltip(e: MouseEvent, text: string, shortcut = '', align?: TooltipAlign) {
+		const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+		const placement = positionTooltip(rect, {
+			tooltipSize: estimateTooltipSize(text, shortcut),
+			viewport: { width: window.innerWidth, height: window.innerHeight },
+			preferred: align === 'left' || align === 'right' ? align : 'top',
+		});
+		tooltip = {
+			show: true,
+			text,
+			shortcut,
+			html: '',
+			isFootnote: false,
+			x: placement.x,
+			y: placement.y,
+			align: placement.align,
+		};
+	}
 	const modalState = new ChoiceDialog();
 
 	let docContextMenu = $state<{
@@ -2954,19 +2974,7 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 										toolbarHidden={settings.editorToolbarHidden}
 										onaction={(actionId, payload) => editorPane?.runEditorAction(actionId, payload)}
 										ontoggleHide={() => { settings.showEditorToolbar = !settings.showEditorToolbar; }}
-										onshowTooltip={(e, text, shortcut, align) => {
-											const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
-											tooltip = {
-												show: true,
-												text,
-												shortcut: shortcut || '',
-												html: '',
-												isFootnote: false,
-												x: align === 'right' ? rect.right + 8 : (align === 'left' ? rect.left - 8 : rect.left + rect.width / 2),
-												y: align === 'below' ? rect.bottom + 8 : rect.top - 8,
-												align: (align as any) || 'below'
-											};
-										}}
+										onshowTooltip={(e, text, shortcut, align) => showTargetTooltip(e, text, shortcut || '', align as TooltipAlign | undefined)}
 										onhideTooltip={() => (tooltip.show = false)} />
 								</div>
 							{/if}
@@ -3173,19 +3181,12 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 							class:on-right={settings.tocSide === 'right'}
 								onclick={() => { settings.showToc = !settings.showToc; }}
 							aria-label={settings.showToc ? t('tooltip.hideTableOfContents', settings.language) : t('tooltip.showTableOfContents', settings.language)}
-							onmouseenter={(e) => {
-								const rect = e.currentTarget.getBoundingClientRect();
-								tooltip = { 
-									show: true, 
-									text: settings.showToc ? t('tooltip.hideTableOfContents', settings.language) : t('tooltip.showTableOfContents', settings.language), 
-									shortcut: '',
-									html: '', 
-									isFootnote: false, 
-									x: settings.tocSide === 'left' ? rect.right + 8 : rect.left - 8, 
-									y: rect.top + rect.height / 2,
-									align: settings.tocSide === 'left' ? 'right' : 'left'
-								};
-							}}
+							onmouseenter={(e) => showTargetTooltip(
+								e,
+								settings.showToc ? t('tooltip.hideTableOfContents', settings.language) : t('tooltip.showTableOfContents', settings.language),
+								'',
+								settings.tocSide === 'left' ? 'right' : 'left',
+							)}
 							onmouseleave={() => tooltip.show = false}>
 							<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
 								<polyline points="9 18 15 12 9 6"></polyline>
@@ -3259,19 +3260,7 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 												]
 											};
 										}}
-										onshowTooltip={(e, text, shortcut, align) => {
-											const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
-											tooltip = {
-												show: true,
-												text,
-												shortcut: shortcut || '',
-												html: '',
-												isFootnote: false,
-												x: align === 'right' ? rect.right + 8 : (align as any === 'left' ? rect.left - 8 : rect.left + rect.width / 2),
-												y: align === 'right' || align as any === 'left' ? rect.top + rect.height / 2 : (align === 'below' ? rect.bottom + 8 : rect.top - 8),
-												align: align || 'top'
-											};
-										}}
+										onshowTooltip={(e, text, shortcut, align) => showTargetTooltip(e, text, shortcut || '', align)}
 										onhideTooltip={() => tooltip.show = false}
 								/>
 							</div>
@@ -3656,20 +3645,22 @@ import { followActiveFile } from './sessions/fileWatch.svelte.js';
 	}
 
 	.tooltip.align-right {
-		transform: translateX(4px) translateY(-50%);
+		transform: translateX(4px) translateY(0);
+		align-items: flex-start;
 	}
 
 	.tooltip.align-right.visible {
-		transform: translateX(0) translateY(-50%);
+		transform: translateX(0) translateY(0);
 		align-items: flex-start;
 	}
 
 	.tooltip.align-left {
-		transform: translateX(calc(-100% - 4px)) translateY(-50%);
+		transform: translateX(calc(-100% - 4px)) translateY(0);
+		align-items: flex-end;
 	}
 
 	.tooltip.align-left.visible {
-		transform: translateX(-100%) translateY(-50%);
+		transform: translateX(-100%) translateY(0);
 		align-items: flex-end;
 	}
 

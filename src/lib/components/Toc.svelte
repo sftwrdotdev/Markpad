@@ -161,7 +161,7 @@
 		<button 
 			class="toc-header-btn {settings.pinnedToc ? 'active' : ''}" 
 			onclick={() => { settings.pinnedToc = !settings.pinnedToc; onhideTooltip?.(); }}
-			onmouseenter={(e) => onshowTooltip?.(e, settings.pinnedToc ? t('tooltip.undock', settings.language) : t('tooltip.dock', settings.language), undefined, 'below')}
+			onmouseenter={(e) => onshowTooltip?.(e, settings.pinnedToc ? t('tooltip.undock', settings.language) : t('tooltip.dock', settings.language))}
 			onmouseleave={() => onhideTooltip?.()}
 			aria-label={settings.pinnedToc ? t('tooltip.undockToc', settings.language) : t('tooltip.dockToc', settings.language)}>
 			{#if settings.tocSide === 'left'}
@@ -185,7 +185,7 @@
 		<button 
 			class="toc-header-btn" 
 			onclick={() => { settings.toggleTocSide(); onhideTooltip?.(); }}
-			onmouseenter={(e) => onshowTooltip?.(e, t('tooltip.switchSide', settings.language), undefined, 'below')}
+			onmouseenter={(e) => onshowTooltip?.(e, t('tooltip.switchSide', settings.language))}
 			onmouseleave={() => onhideTooltip?.()}
 			aria-label={t('tooltip.switchSide', settings.language)}>
 			<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
