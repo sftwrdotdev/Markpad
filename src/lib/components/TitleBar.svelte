@@ -16,6 +16,7 @@
 	import { openNewWindow, openPinnedTagWindow } from '../utils/pinnedTagWindow.js';
 	import { getVersion } from '@tauri-apps/api/app';
 	import { TAG_COLORS, TitleBarPopovers, containClick, scopeLine } from '../stores/titleBarPopovers.svelte.js';
+	import { estimateTooltipSize, positionTooltip, type TooltipAlign } from '../utils/tooltipPosition.js';
 
 	let currentLanguage = $derived(settings.language);
 
@@ -156,34 +157,30 @@
 		shortcut: '',
 		x: 0,
 		y: 0,
-		align: 'center' as 'left' | 'center' | 'right',
+		align: 'left' as TooltipAlign,
 	});
 
 	function showTooltip(e: MouseEvent, text: string, shortcut: string | undefined = '', force: boolean = false) {
 		if (!force && (popovers.kebabMenuOpen || popovers.homeMenuOpen)) return;
 		const target = e.currentTarget as HTMLElement;
 		const rect = target.getBoundingClientRect();
-		const windowWidth = window.innerWidth;
-		const edgeThreshold = 100;
+		const resolvedShortcut = shortcut ?? '';
 
 		tooltip.text = text;
 		// A COMPLETE chord, from the registry — not a suffix this function
 		// prefixes with the modifier. Composing it here is what made the
 		// Reload-from-Disk tooltip read "Ctrl+F5" for a binding that is plain F5.
-		tooltip.shortcut = shortcut ?? '';
+		tooltip.shortcut = resolvedShortcut;
 
-		if (rect.left < edgeThreshold) {
-			tooltip.align = 'left';
-			tooltip.x = rect.left;
-		} else if (rect.right > windowWidth - edgeThreshold) {
-			tooltip.align = 'right';
-			tooltip.x = rect.right;
-		} else {
-			tooltip.align = 'center';
-			tooltip.x = rect.left + rect.width / 2;
-		}
+		const placement = positionTooltip(rect, {
+			tooltipSize: estimateTooltipSize(text, resolvedShortcut),
+			viewport: { width: window.innerWidth, height: window.innerHeight },
+			preferred: 'top',
+		});
 
-		tooltip.y = rect.bottom + 8;
+		tooltip.x = placement.x;
+		tooltip.y = placement.y;
+		tooltip.align = placement.align;
 		tooltip.visible = true;
 	}
 
@@ -206,7 +203,8 @@
 				const rect = kebabBtn.getBoundingClientRect();
 				tooltip.text = `${zoomLevel}%`;
 				tooltip.shortcut = '';
-				tooltip.align = 'right';
+				// Right-edge anchored below the kebab button (non-hover zoom toast).
+				tooltip.align = 'left';
 				tooltip.x = rect.right;
 				tooltip.y = rect.bottom + 8;
 				tooltip.visible = true;
@@ -1473,29 +1471,35 @@
 			height 0.2s cubic-bezier(0.2, 0, 0.2, 1);
 	}
 
-	.custom-tooltip.align-center {
+	.custom-tooltip.align-top {
+		transform: translateX(-50%) translateY(calc(-100% + 4px));
+	}
+	.custom-tooltip.align-below {
 		transform: translateX(-50%) translateY(-4px);
 	}
 	.custom-tooltip.align-left {
-		transform: translateX(0) translateY(-4px);
-		align-items: flex-start;
+		transform: translateX(calc(-100% - 4px)) translateY(0);
+		align-items: flex-end;
 	}
 	.custom-tooltip.align-right {
-		transform: translateX(-100%) translateY(-4px);
-		align-items: flex-end;
+		transform: translateX(4px) translateY(0);
+		align-items: flex-start;
 	}
 
 	.custom-tooltip.visible {
 		opacity: 1;
 	}
-	.custom-tooltip.visible.align-center {
+	.custom-tooltip.visible.align-top {
+		transform: translateX(-50%) translateY(-100%);
+	}
+	.custom-tooltip.visible.align-below {
 		transform: translateX(-50%) translateY(0);
 	}
 	.custom-tooltip.visible.align-left {
-		transform: translateX(0) translateY(0);
+		transform: translateX(-100%) translateY(0);
 	}
 	.custom-tooltip.visible.align-right {
-		transform: translateX(-100%) translateY(0);
+		transform: translateX(0) translateY(0);
 	}
 
 	.tooltip-shortcut {
